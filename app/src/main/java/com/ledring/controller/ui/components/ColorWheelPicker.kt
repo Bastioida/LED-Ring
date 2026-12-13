@@ -13,18 +13,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.ledring.controller.ui.theme.AppColors
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 @Composable
 fun ColorWheelPicker(
+    selectedR: Int,
+    selectedG: Int,
+    selectedB: Int,
     size: Dp = 112.dp,
     onColorSelected: (r: Int, g: Int, b: Int) -> Unit,
     modifier: Modifier = Modifier
@@ -54,7 +60,7 @@ fun ColorWheelPicker(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .border(2.dp, Color(0x26FFFFFF), CircleShape)
+            .border(2.dp, AppColors.BorderStrong, CircleShape)
             .pointerInput(Unit) {
                 detectTapGestures { pos ->
                     handlePoint(pos, this.size.width.toFloat(), this.size.height.toFloat())
@@ -70,6 +76,28 @@ fun ColorWheelPicker(
         drawImage(
             image = imageBitmap,
             dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt())
+        )
+
+        val hsv = FloatArray(3)
+        AndroidColor.RGBToHSV(selectedR, selectedG, selectedB, hsv)
+        val radius = min(this.size.width, this.size.height) / 2f
+        val angleRad = Math.toRadians(hsv[0].toDouble())
+        val dist = min(hsv[1] * (radius - 8.dp.toPx()), radius - 8.dp.toPx()).coerceAtLeast(0f)
+        val cx = this.size.width / 2f + (cos(angleRad) * dist).toFloat()
+        val cy = this.size.height / 2f + (sin(angleRad) * dist).toFloat()
+        val center = Offset(cx, cy)
+
+        drawCircle(
+            color = AppColors.Background,
+            radius = 7.dp.toPx(),
+            center = center,
+            style = Stroke(width = 3.dp.toPx())
+        )
+        drawCircle(
+            color = AppColors.TextPrimary,
+            radius = 5.2.dp.toPx(),
+            center = center,
+            style = Stroke(width = 2.dp.toPx())
         )
     }
 }

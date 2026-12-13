@@ -1,17 +1,32 @@
 package com.ledring.controller.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -20,6 +35,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,10 +56,16 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
@@ -58,13 +81,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ledring.controller.model.AfterBootTarget
 import com.ledring.controller.model.ConnectionState
 import com.ledring.controller.model.LedCatalog
@@ -76,82 +100,133 @@ import com.ledring.controller.viewmodel.LedControllerViewModel
 import com.ledring.controller.viewmodel.LedUiState
 import kotlin.math.roundToInt
 
+private val CardinalStopLabels = listOf("0", "II", "IV", "VI", "VIII", "X")
+
 @Composable
 fun MainScreen(
     viewModel: LedControllerViewModel,
     onRequestDevicePicker: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
+    val isConnected = state.connectionState is ConnectionState.Connected
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AppColors.Background)
-            .statusBarsPadding()
-    ) {
-        // 1. IMMER SICHTBARE KOPFZEILE
-        AppHeader(
-            connectionState = state.connectionState,
-            onDeviceButtonClick = onRequestDevicePicker
-        )
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            Column {
+                AppHeader(
+                    connectionState = state.connectionState,
+                    onDeviceButtonClick = onRequestDevicePicker
+                )
 
-        // 2. TAB-NAVIGATION (2 HAUPTBEREICHE)
-        TabRow(
-            selectedTabIndex = state.selectedTab,
-            containerColor = AppColors.HeaderBg,
-            contentColor = AppColors.TextPrimary,
-            indicator = { tabPositions ->
-                if (state.selectedTab < tabPositions.size) {
-                    TabRowDefaults.SecondaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(tabPositions[state.selectedTab]),
-                        height = 3.dp,
-                        color = AppColors.LegalRed
+                TabRow(
+                    selectedTabIndex = state.selectedTab,
+                    containerColor = AppColors.HeaderBg,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    indicator = { tabPositions ->
+                        if (state.selectedTab < tabPositions.size) {
+                            TabRowDefaults.SecondaryIndicator(
+                                modifier = Modifier.tabIndicatorOffset(tabPositions[state.selectedTab]),
+                                height = 2.5.dp,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    },
+                    divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
+                ) {
+                    Tab(
+                        selected = state.selectedTab == 0,
+                        onClick = { viewModel.selectTab(0) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        text = {
+                            Text(
+                                text = "Steuerung & Effekte",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (state.selectedTab == 0) MaterialTheme.colorScheme.onSurface else AppColors.TextDim
+                            )
+                        }
+                    )
+                    Tab(
+                        selected = state.selectedTab == 1,
+                        onClick = { viewModel.selectTab(1) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        text = {
+                            Text(
+                                text = "Einschalt-Effekte",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (state.selectedTab == 1) MaterialTheme.colorScheme.onSurface else AppColors.TextDim
+                            )
+                        }
                     )
                 }
-            },
-            divider = { HorizontalDivider(color = AppColors.Border) }
-        ) {
-            Tab(
-                selected = state.selectedTab == 0,
-                onClick = { viewModel.selectTab(0) },
-                text = {
-                    Text(
-                        text = "Steuerung & Effekte",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = if (state.selectedTab == 0) AppColors.TextPrimary else AppColors.TextMuted
-                    )
+
+                AnimatedVisibility(
+                    visible = !isConnected,
+                    enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                    exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+                ) {
+                    Surface(
+                        color = AppColors.DisconnectBannerBg,
+                        border = BorderStroke(1.dp, AppColors.LegalRedBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "HC-05 getrennt — Befehle werden nicht gesendet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = onRequestDevicePicker,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AppColors.LegalRedDeep,
+                                    contentColor = MaterialTheme.colorScheme.onSecondary
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text("Verbinden", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
                 }
-            )
-            Tab(
-                selected = state.selectedTab == 1,
-                onClick = { viewModel.selectTab(1) },
-                text = {
-                    Text(
-                        text = "Einschalt-Effekte",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = if (state.selectedTab == 1) AppColors.TextPrimary else AppColors.TextMuted
-                    )
-                }
+            }
+        },
+        bottomBar = {
+            DebugLogDrawer(
+                state = state,
+                onToggle = { viewModel.toggleDebugDrawer() },
+                onClear = { viewModel.clearDebugLogs() }
             )
         }
-
-        // 3. HAUPTINHALT
-        Box(modifier = Modifier.weight(1f)) {
-            if (state.selectedTab == 0) {
+    ) { innerPadding ->
+        AnimatedContent(
+            targetState = state.selectedTab,
+            transitionSpec = {
+                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+            },
+            label = "TabContentTransition",
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) { tabIndex ->
+            if (tabIndex == 0) {
                 ControlAndEffectsTab(state = state, viewModel = viewModel)
             } else {
                 BootEffectsTab(state = state, viewModel = viewModel)
             }
         }
-
-        // 4. EINKLAPPBARER DEBUG-LOG
-        DebugLogDrawer(
-            state = state,
-            onToggle = { viewModel.toggleDebugDrawer() },
-            onClear = { viewModel.clearDebugLogs() }
-        )
     }
 
     if (state.showDeviceDialog) {
@@ -173,80 +248,87 @@ private fun AppHeader(
 ) {
     val (dotColor, statusText) = when (connectionState) {
         is ConnectionState.Connected -> AppColors.ConnectedGreen to "Verbunden mit ${connectionState.deviceName}"
-        is ConnectionState.Connecting -> AppColors.SystemAmber to "Verbinde mit ${connectionState.deviceName}…"
-        is ConnectionState.Error -> AppColors.LegalRed to "Getrennt (${connectionState.message})"
-        ConnectionState.Disconnected -> AppColors.LegalRed to "Getrennt"
+        is ConnectionState.Connecting -> MaterialTheme.colorScheme.primary to "Verbinde mit ${connectionState.deviceName}…"
+        is ConnectionState.Error -> MaterialTheme.colorScheme.secondary to "Getrennt (${connectionState.message})"
+        ConnectionState.Disconnected -> MaterialTheme.colorScheme.secondary to "Getrennt"
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(AppColors.HeaderBg)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+    Surface(
+        color = AppColors.HeaderBg,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "LED Ring Controller",
-                color = AppColors.TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .displayCutoutPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = statusText,
-                    color = AppColors.TextMuted,
-                    fontSize = 12.sp,
+                    text = "LED Ring Controller",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-        Button(
-            onClick = onDeviceButtonClick,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = AppColors.AccentBlueSoft,
-                contentColor = AppColors.AccentBlueLight
-            ),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x663B82F6)),
-            shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Bluetooth,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = "Gerät wählen",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            OutlinedButton(
+                onClick = onDeviceButtonClick,
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                border = BorderStroke(1.dp, AppColors.OchreBorder),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Bluetooth,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Gerät wählen",
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ControlAndEffectsTab(
     state: LedUiState,
     viewModel: LedControllerViewModel
 ) {
     val scrollState = rememberScrollState()
+    val haptics = LocalHapticFeedback.current
     val isLegalActive = state.activeMode == "LEGAL"
     val isOffActive = state.activeMode == "OFF"
 
@@ -254,184 +336,234 @@ private fun ControlAndEffectsTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         // HERO-BEREICH: LEGALER MODUS – DAUER-ROT
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFF2A1117), AppColors.Surface)
-                    )
-                )
-                .border(
-                    width = if (isLegalActive) 2.dp else 1.dp,
-                    color = if (isLegalActive) AppColors.LegalRed else Color(0x73FF2A3C),
-                    shape = RoundedCornerShape(20.dp)
-                )
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            border = BorderStroke(
+                width = if (isLegalActive) 1.5.dp else 1.dp,
+                color = if (isLegalActive) AppColors.LegalRedBright else AppColors.LegalRedBorder
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "LEGALER MODUS – DAUER-ROT",
-                    color = AppColors.LegalRedText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
-                )
-                if (isLegalActive) {
-                    Text(
-                        text = "● AKTIV",
-                        color = Color(0xFFFF9CA4),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(Color(0x38FF2A3C))
-                            .border(1.dp, Color(0x80FF2A3C), RoundedCornerShape(99.dp))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            // Großer Haupt-Button LEGALER MODUS – ROT
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(AppColors.LegalRedBright, AppColors.LegalRedDeep)
-                        )
-                    )
-                    .border(2.dp, Color(0xBFFF505F), RoundedCornerShape(16.dp))
-                    .clickable { viewModel.activateLegalMode() }
-                    .padding(vertical = 22.dp, horizontal = 16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "LEGALER MODUS – ROT",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.6.sp
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = "Alle 24 LEDs sofort auf reines Dauer-Rot (LEGAL)",
-                        color = Color(0xD9FFFFFF),
-                        fontSize = 12.sp
-                    )
-                }
-            }
-
-            // Direkte Rot-Helligkeitssteuerung (10–255)
-            val redPct = ((state.redBrightness / 255f) * 100f).roundToInt()
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                // Großer Haupt-Button LEGALER MODUS – ROT mit integriertem AKTIV/BEREIT Status
+                Button(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        viewModel.activateLegalMode()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 84.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.LegalRedDeep,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    ),
+                    border = BorderStroke(1.5.dp, AppColors.LegalRedBright),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(vertical = 16.dp, horizontal = 16.dp)
                 ) {
-                    Text(
-                        text = "Rot-Helligkeit (Legaler Modus)",
-                        color = AppColors.TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "$redPct % (${state.redBrightness})",
-                        color = AppColors.LegalRedText,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Slider(
-                    value = state.redBrightness.toFloat(),
-                    onValueChange = { viewModel.setRedBrightness(it.roundToInt(), immediate = false) },
-                    valueRange = 10f..255f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = AppColors.LegalRed,
-                        activeTrackColor = AppColors.LegalRed,
-                        inactiveTrackColor = AppColors.Surface3
-                    )
-                )
-            }
-
-            // Schnellwahl-Buttons: 25%, 50%, 75%, 100% MAX
-            val presets = listOf(
-                "25 %" to 64,
-                "50 %" to 128,
-                "75 %" to 191,
-                "100 % MAX" to 255
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                presets.forEach { (label, rbVal) ->
-                    val selected = state.redBrightness == rbVal
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) AppColors.LegalRed else Color(0x18FF2A3C))
-                            .border(
-                                1.dp,
-                                if (selected) Color(0xFFFF7B86) else Color(0x40FF2A3C),
-                                RoundedCornerShape(10.dp)
-                            )
-                            .clickable { viewModel.setRedBrightness(rbVal, immediate = true) }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "LEGALER MODUS – ROT",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSecondary
+                            )
+                            Surface(
+                                color = if (isLegalActive) AppColors.LegalRed else AppColors.LegalRedBadgeIdle,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isLegalActive) AppColors.LegalOnFill else AppColors.LegalRedBorder
+                                ),
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text(
+                                    text = if (isLegalActive) "AKTIV" else "BEREIT",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isLegalActive) AppColors.LegalOnFill else AppColors.LegalRedText,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         Text(
-                            text = label,
-                            color = if (selected) Color.White else Color(0xFFFFC2C7),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            text = "Alle 24 LEDs sofort auf reines Dauer-Rot (LEGAL)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
                 }
-            }
 
-            // Alles Aus Button
-            Button(
-                onClick = { viewModel.turnAllOff() },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isOffActive) Color(0xFF273043) else AppColors.Surface2,
-                    contentColor = AppColors.TextPrimary
-                ),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (isOffActive) Color(0xFF94A3B8) else AppColors.BorderStrong
-                ),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(vertical = 12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PowerSettingsNew,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                // Rot-Helligkeit Slider (10–255) + Kalibrierte 11-Stufen Safelight-Anzeige
+                val redPct = ((state.redBrightness / 255f) * 100f).roundToInt()
+                val activeStop = (((state.redBrightness - 10) / 245f) * 10f).roundToInt().coerceIn(0, 10)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Rot-Helligkeit (Legaler Modus)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "$redPct % · ${state.redBrightness}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Slider(
+                        value = state.redBrightness.toFloat(),
+                        onValueChange = { viewModel.setRedBrightness(it.roundToInt(), immediate = false) },
+                        valueRange = 10f..255f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.secondary,
+                            activeTrackColor = MaterialTheme.colorScheme.secondary,
+                            inactiveTrackColor = AppColors.SliderTrackInactive
+                        )
+                    )
+                    // Nicht-interaktive kalibrierte Belichtungs-Skala (0..X)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = "Kalibrierte Helligkeitsstufe $activeStop von 10" },
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        for (idx in 0..10) {
+                            val isPeak = idx == activeStop
+                            val isLit = idx < activeStop
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(
+                                        when {
+                                            isPeak -> MaterialTheme.colorScheme.secondary
+                                            isLit -> AppColors.StopLitBg
+                                            else -> AppColors.StopIdleBg
+                                        }
+                                    )
+                                    .border(
+                                        1.dp,
+                                        when {
+                                            isPeak -> AppColors.LegalRedBright
+                                            isLit -> AppColors.LegalRedBorder
+                                            else -> AppColors.StopIdleBorder
+                                        },
+                                        RoundedCornerShape(2.dp)
+                                    )
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        CardinalStopLabels.forEach { stop ->
+                            Text(
+                                text = stop,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AppColors.TextDim
+                            )
+                        }
+                    }
+                }
+
+                // Schnellwahl-Buttons: 25 %, 50 %, 75 %, 100 % MAX
+                val presets = listOf(
+                    "25 %" to 64,
+                    "50 %" to 128,
+                    "75 %" to 191,
+                    "100 % MAX" to 255
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Alles Aus (OFF)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    presets.forEach { (label, rbVal) ->
+                        val selected = state.redBrightness == rbVal
+                        Surface(
+                            onClick = { viewModel.setRedBrightness(rbVal, immediate = true) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
+                            color = if (selected) MaterialTheme.colorScheme.secondary else AppColors.PresetIdleBg,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) AppColors.LegalRedBright else AppColors.PresetIdleBorder
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                // Alles Aus Button
+                OutlinedButton(
+                    onClick = { viewModel.turnAllOff() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isOffActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = if (isOffActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isOffActive) MaterialTheme.colorScheme.primary else AppColors.OchreBorder
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PowerSettingsNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Alles Aus (OFF)", style = MaterialTheme.typography.titleSmall)
+                }
             }
         }
 
-        // SEKTION 2: SHOW- & LICHTEFFEKTE (2-SPALTIGES RASTER, 16 MODI)
-        SectionCard(title = "SHOW- & LICHTEFFEKTE", badge = "${LedCatalog.showEffects.size} Modi") {
+        // SEKTION 2: SHOW- & LICHTEFFEKTE (16 MODI)
+        HairlineSection(title = "Show- & Lichteffekte", badge = "${LedCatalog.showEffects.size} Modi · M0–M15") {
             val rows = LedCatalog.showEffects.chunked(2)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 rows.forEach { pair ->
@@ -441,54 +573,53 @@ private fun ControlAndEffectsTab(
                     ) {
                         pair.forEach { effect ->
                             val active = state.activeMode == effect.command
-                            Row(
+                            Surface(
+                                onClick = { viewModel.selectShowEffect(effect.command) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (active) Color(0x2E3B82F6) else AppColors.Surface2)
-                                    .border(
-                                        1.dp,
-                                        if (active) AppColors.AccentBlue else AppColors.Border,
-                                        RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable { viewModel.selectShowEffect(effect.command) }
-                                    .padding(horizontal = 10.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .heightIn(min = 56.dp),
+                                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text(
-                                    text = effect.name,
-                                    color = AppColors.TextPrimary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    lineHeight = 16.sp,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = effect.command,
-                                    color = if (active) Color(0xFFBFDBFE) else AppColors.TextDim,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(if (active) Color(0x473B82F6) else Color(0x0DFFFFFF))
-                                        .padding(horizontal = 5.dp, vertical = 2.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = effect.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Surface(
+                                        color = if (active) MaterialTheme.colorScheme.primary else AppColors.OchreCodeBg,
+                                        shape = RoundedCornerShape(4.dp)
+                                    ) {
+                                        Text(
+                                            text = effect.command,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
-                        if (pair.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
+                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
         }
 
         // SEKTION 3: WEITERE FARBEN & ALLGEMEINE EFFEKT-REGLER
-        SectionCard(title = "WEITERE FARBEN & EFFEKT-REGLER", badge = "RGB + B / S") {
+        HairlineSection(title = "Weitere Farben & Effekt-Regler", badge = "RGB · B · S") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // 6 Schnellfarben (2 Reihen à 3)
                 LedCatalog.quickColors.chunked(3).forEach { rowColors ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -497,75 +628,96 @@ private fun ControlAndEffectsTab(
                         rowColors.forEach { qc ->
                             val active = state.activeMode == "COLOR" &&
                                 state.customR == qc.r && state.customG == qc.g && state.customB == qc.b
-                            Row(
+                            Surface(
+                                onClick = { viewModel.setCustomColor(qc.r, qc.g, qc.b, immediate = true) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(if (active) AppColors.Surface3 else AppColors.Surface2)
-                                    .border(
-                                        1.dp,
-                                        if (active) Color.White else AppColors.Border,
-                                        RoundedCornerShape(11.dp)
-                                    )
-                                    .clickable { viewModel.setCustomColor(qc.r, qc.g, qc.b, immediate = true) }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .heightIn(min = 48.dp),
+                                color = if (active) AppColors.Surface3 else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                shape = RoundedCornerShape(10.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .clip(CircleShape)
-                                        .background(qc.composeColor)
-                                        .border(1.dp, Color(0x40FFFFFF), CircleShape)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = qc.name,
-                                    color = AppColors.TextPrimary,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(qc.composeColor)
+                                            .border(1.dp, AppColors.SwatchRing, CircleShape)
+                                    )
+                                    Spacer(modifier = Modifier.width(7.dp))
+                                    Text(
+                                        text = qc.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
                 // Farbrad + RGB-Slider
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(AppColors.Surface2)
-                        .border(1.dp, AppColors.Border, RoundedCornerShape(14.dp))
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    ColorWheelPicker(
-                        size = 108.dp,
-                        onColorSelected = { r, g, b ->
-                            viewModel.setCustomColor(r, g, b, immediate = false)
-                        }
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        RgbSliderRow("R", state.customR, Color(0xFFFF5B69)) {
-                            viewModel.setCustomColor(it, state.customG, state.customB, immediate = false)
-                        }
-                        RgbSliderRow("G", state.customG, Color(0xFF4ADE80)) {
-                            viewModel.setCustomColor(state.customR, it, state.customB, immediate = false)
-                        }
-                        RgbSliderRow("B", state.customB, Color(0xFF60A5FA)) {
-                            viewModel.setCustomColor(state.customR, state.customG, it, immediate = false)
+                        ColorWheelPicker(
+                            selectedR = state.customR,
+                            selectedG = state.customG,
+                            selectedB = state.customB,
+                            size = 108.dp,
+                            onColorSelected = { r, g, b ->
+                                viewModel.setCustomColor(r, g, b, immediate = false)
+                            }
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            RgbSliderRow(
+                                label = "R",
+                                value = state.customR,
+                                labelColor = AppColors.ChannelRed,
+                                sliderAccent = MaterialTheme.colorScheme.secondary
+                            ) {
+                                viewModel.setCustomColor(it, state.customG, state.customB, immediate = false)
+                            }
+                            RgbSliderRow(
+                                label = "G",
+                                value = state.customG,
+                                labelColor = AppColors.ChannelGreen,
+                                sliderAccent = MaterialTheme.colorScheme.primary
+                            ) {
+                                viewModel.setCustomColor(state.customR, it, state.customB, immediate = false)
+                            }
+                            RgbSliderRow(
+                                label = "B",
+                                value = state.customB,
+                                labelColor = AppColors.ChannelBlue,
+                                sliderAccent = MaterialTheme.colorScheme.primary
+                            ) {
+                                viewModel.setCustomColor(state.customR, state.customG, it, immediate = false)
+                            }
                         }
                     }
                 }
 
-                // Allgemeine Effekt-Helligkeit (0–255)
                 val genPct = ((state.generalBrightness / 255f) * 100f).roundToInt()
                 Column {
                     Row(
@@ -574,31 +726,30 @@ private fun ControlAndEffectsTab(
                     ) {
                         Text(
                             text = "Allgemeine Effekt-Helligkeit",
-                            color = AppColors.TextPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "$genPct % (${state.generalBrightness})",
-                            color = AppColors.AccentBlueLight,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
+                            text = "$genPct % · ${state.generalBrightness}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                     Slider(
                         value = state.generalBrightness.toFloat(),
                         onValueChange = { viewModel.setGeneralBrightness(it.roundToInt()) },
                         valueRange = 0f..255f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
                         colors = SliderDefaults.colors(
-                            thumbColor = AppColors.AccentBlue,
-                            activeTrackColor = AppColors.AccentBlue,
-                            inactiveTrackColor = AppColors.Surface3
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = AppColors.SliderTrackInactive
                         )
                     )
                 }
 
-                // Effekt-Geschwindigkeit (1–100)
                 Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -606,26 +757,26 @@ private fun ControlAndEffectsTab(
                     ) {
                         Text(
                             text = "Effekt-Geschwindigkeit",
-                            color = AppColors.TextPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "${state.effectSpeed} %",
-                            color = AppColors.AccentBlueLight,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                     Slider(
                         value = state.effectSpeed.toFloat(),
                         onValueChange = { viewModel.setEffectSpeed(it.roundToInt()) },
                         valueRange = 1f..100f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
                         colors = SliderDefaults.colors(
-                            thumbColor = AppColors.AccentBlue,
-                            activeTrackColor = AppColors.AccentBlue,
-                            inactiveTrackColor = AppColors.Surface3
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = AppColors.SliderTrackInactive
                         )
                     )
                 }
@@ -647,100 +798,126 @@ private fun BootEffectsTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(14.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Infotext oben
-        Text(
-            text = "Wähle aus, welche Animation beim Einschalten des LED-Rings abgespielt werden soll. Die Auswahl wird lokal in der App gespeichert und an den Arduino für das EEPROM gesendet.",
-            color = Color(0xFFCBD5E1),
-            fontSize = 12.5.sp,
-            lineHeight = 18.sp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0x1A3B82F6))
-                .border(1.dp, Color(0x403B82F6), RoundedCornerShape(12.dp))
-                .padding(12.dp)
-        )
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Wähle aus, welche Animation beim Einschalten des LED-Rings abgespielt werden soll. Die Auswahl bleibt lokal gespeichert und wird im Arduino-EEPROM abgelegt.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(12.dp)
+            )
+        }
 
-        // Radio-Cards (BOOT0..BOOT10)
-        LedCatalog.bootEffects.forEach { boot ->
-            val selected = state.selectedBootEffect == boot.command
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) Color(0x1AFF2A3C) else AppColors.Surface)
-                    .border(
+        Column(
+            modifier = Modifier.selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            LedCatalog.bootEffects.forEach { boot ->
+                val selected = state.selectedBootEffect == boot.command
+                Surface(
+                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
                         1.dp,
-                        if (selected) AppColors.LegalRed else AppColors.Border,
-                        RoundedCornerShape(14.dp)
-                    )
-                    .clickable { viewModel.selectBootEffect(boot.command) }
-                    .padding(13.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Box(
+                        if (selected) AppColors.LegalRedBright else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .border(
-                            2.dp,
-                            if (selected) AppColors.LegalRed else AppColors.TextDim,
-                            CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .selectable(
+                            selected = selected,
+                            onClick = { viewModel.selectBootEffect(boot.command) },
+                            role = Role.RadioButton
+                        )
                 ) {
-                    if (selected) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(AppColors.LegalRed)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Text(
-                            text = boot.title,
-                            color = AppColors.TextPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
+                        RadioButton(
+                            selected = selected,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = AppColors.LegalRedBright,
+                                unselectedColor = AppColors.TextDim
+                            ),
+                            modifier = Modifier.padding(top = 1.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = boot.command,
-                            color = if (selected) AppColors.LegalRedText else AppColors.TextDim,
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(Color(0x0DFFFFFF))
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
-                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = boot.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = boot.durationLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AppColors.TextDim
+                                    )
+                                    Surface(
+                                        color = if (selected) MaterialTheme.colorScheme.primary else AppColors.OchreCodeBg,
+                                        shape = RoundedCornerShape(4.dp)
+                                    ) {
+                                        Text(
+                                            text = boot.command,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = boot.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (boot.phases.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    boot.phases.forEach { seg ->
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(seg.weight)
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(seg.color.copy(alpha = if (selected) 0.92f else 0.55f))
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = boot.description,
-                        color = AppColors.TextMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp
-                    )
                 }
             }
         }
 
-        // Zusatz-Steuerung: Helligkeit, Vorschau-Test, Zielmodus-Dropdown
-        SectionCard(title = "EINSCHALT-OPTIONEN", badge = "EEPROM") {
+        HairlineSection(title = "Einschalt-Optionen", badge = "EEPROM") {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val bootPct = ((state.bootBrightness / 255f) * 100f).roundToInt()
                 Column {
@@ -750,38 +927,40 @@ private fun BootEffectsTab(
                     ) {
                         Text(
                             text = "Helligkeit des Einschalt-Effekts",
-                            color = AppColors.TextPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "$bootPct % (${state.bootBrightness})",
-                            color = AppColors.LegalRedText,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
+                            text = "$bootPct % · ${state.bootBrightness}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                     Slider(
                         value = state.bootBrightness.toFloat(),
                         onValueChange = { viewModel.setBootBrightness(it.roundToInt()) },
                         valueRange = 10f..255f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
                         colors = SliderDefaults.colors(
-                            thumbColor = AppColors.LegalRed,
-                            activeTrackColor = AppColors.LegalRed,
-                            inactiveTrackColor = AppColors.Surface3
+                            thumbColor = MaterialTheme.colorScheme.secondary,
+                            activeTrackColor = MaterialTheme.colorScheme.secondary,
+                            inactiveTrackColor = AppColors.SliderTrackInactive
                         )
                     )
                 }
 
                 Button(
                     onClick = { viewModel.testBootEffect() },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF2563EB),
-                        contentColor = Color.White
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    shape = RoundedCornerShape(13.dp),
+                    shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(vertical = 13.dp)
                 ) {
                     Icon(
@@ -792,18 +971,15 @@ private fun BootEffectsTab(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Start-Effekt jetzt testen (Vorschau)",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleSmall
                     )
                 }
 
-                // Dropdown: Nach dem Einschalt-Effekt wechseln zu
                 Column {
                     Text(
                         text = "Nach dem Einschalt-Effekt wechseln zu:",
-                        color = AppColors.TextPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(bottom = 6.dp)
                     )
 
@@ -823,18 +999,19 @@ private fun BootEffectsTab(
                             value = targetLabel(state.afterBootTarget),
                             onValueChange = {},
                             readOnly = true,
+                            textStyle = MaterialTheme.typography.bodyLarge,
                             trailingIcon = {
                                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded)
                             },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = AppColors.Surface2,
-                                unfocusedContainerColor = AppColors.Surface2,
-                                focusedBorderColor = AppColors.AccentBlue,
-                                unfocusedBorderColor = AppColors.BorderStrong,
-                                focusedTextColor = AppColors.TextPrimary,
-                                unfocusedTextColor = AppColors.TextPrimary
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                             ),
-                            shape = RoundedCornerShape(11.dp),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .menuAnchor()
                                 .fillMaxWidth()
@@ -842,15 +1019,15 @@ private fun BootEffectsTab(
                         ExposedDropdownMenu(
                             expanded = dropdownExpanded,
                             onDismissRequest = { dropdownExpanded = false },
-                            modifier = Modifier.background(AppColors.Surface2)
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             AfterBootTarget.entries.forEach { target ->
                                 DropdownMenuItem(
                                     text = {
                                         Text(
                                             text = targetLabel(target),
-                                            color = AppColors.TextPrimary,
-                                            fontSize = 13.sp
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                     },
                                     onClick = {
@@ -880,114 +1057,127 @@ private fun DebugLogDrawer(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color(0xFF0C0F16))
-            .border(width = 1.dp, color = AppColors.Border)
+    Surface(
+        color = AppColors.DrawerBg,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onToggle() }
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .navigationBarsPadding()
+                .imePadding()
         ) {
-            Text(
-                text = "Debug-Log (ASCII / HC-05 SPP) · ${state.debugLogs.size}",
-                color = AppColors.TextMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state.isDebugOpen) {
-                    IconButton(
-                        onClick = onClear,
-                        modifier = Modifier.size(28.dp)
-                    ) {
+            Surface(
+                onClick = onToggle,
+                color = AppColors.DrawerBg,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Debug-Log (ASCII / HC-05 SPP) · ${state.debugLogs.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.isDebugOpen) {
+                            IconButton(
+                                onClick = onClear,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Log leeren",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                         Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Log leeren",
-                            tint = AppColors.TextMuted,
-                            modifier = Modifier.size(16.dp)
+                            imageVector = if (state.isDebugOpen) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = if (state.isDebugOpen) "Log schließen" else "Log öffnen",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-                Icon(
-                    imageVector = if (state.isDebugOpen) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
-                    contentDescription = null,
-                    tint = AppColors.TextMuted
-                )
             }
-        }
 
-        if (state.isDebugOpen) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp)
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF07090E))
-                    .border(1.dp, AppColors.Border, RoundedCornerShape(10.dp))
-                    .padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+            AnimatedVisibility(
+                visible = state.isDebugOpen,
+                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(140))
             ) {
-                items(state.debugLogs) { entry ->
-                    val (prefix, color) = when (entry.direction) {
-                        LogDirection.TX -> "→ TX " to Color(0xFF60A5FA)
-                        LogDirection.RX -> "← RX " to Color(0xFF4ADE80)
-                        LogDirection.SYS -> "• SYS " to AppColors.SystemAmber
+                Column {
+                    Surface(
+                        color = AppColors.LogTerminalBg,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(136.dp)
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            items(state.debugLogs) { entry ->
+                                val (prefix, color) = when (entry.direction) {
+                                    LogDirection.TX -> "TX " to MaterialTheme.colorScheme.onPrimaryContainer
+                                    LogDirection.RX -> "RX " to AppColors.ConnectedGreen
+                                    LogDirection.SYS -> "SYS " to AppColors.TextDim
+                                }
+                                Text(
+                                    text = "[${entry.timestamp}] $prefix${entry.message}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = color
+                                )
+                            }
+                        }
                     }
-                    Text(
-                        text = "[${entry.timestamp}] $prefix${entry.message}",
-                        color = color,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        lineHeight = 15.sp
-                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }
 
 @Composable
-private fun SectionCard(
+private fun HairlineSection(
     title: String,
     badge: String,
     content: @Composable () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(AppColors.Surface)
-            .border(1.dp, AppColors.Border, RoundedCornerShape(20.dp))
-            .padding(14.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(16.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp),
+                .padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = title,
-                color = AppColors.TextMuted,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.7.sp
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = badge,
-                color = AppColors.TextDim,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace
+                style = MaterialTheme.typography.labelSmall,
+                color = AppColors.TextDim
             )
         }
         content()
@@ -998,7 +1188,8 @@ private fun SectionCard(
 private fun RgbSliderRow(
     label: String,
     value: Int,
-    accent: Color,
+    labelColor: Color,
+    sliderAccent: Color,
     onChange: (Int) -> Unit
 ) {
     Row(
@@ -1007,11 +1198,9 @@ private fun RgbSliderRow(
     ) {
         Text(
             text = label,
-            color = accent,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            modifier = Modifier.width(14.dp)
+            style = MaterialTheme.typography.labelMedium,
+            color = labelColor,
+            modifier = Modifier.width(16.dp)
         )
         Slider(
             value = value.toFloat(),
@@ -1019,19 +1208,18 @@ private fun RgbSliderRow(
             valueRange = 0f..255f,
             modifier = Modifier
                 .weight(1f)
-                .height(30.dp),
+                .heightIn(min = 48.dp),
             colors = SliderDefaults.colors(
-                thumbColor = accent,
-                activeTrackColor = accent,
-                inactiveTrackColor = AppColors.Surface3
+                thumbColor = sliderAccent,
+                activeTrackColor = sliderAccent,
+                inactiveTrackColor = AppColors.SliderTrackInactive
             )
         )
         Text(
             text = value.toString(),
-            color = AppColors.TextMuted,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
-            modifier = Modifier.width(26.dp)
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(30.dp)
         )
     }
 }

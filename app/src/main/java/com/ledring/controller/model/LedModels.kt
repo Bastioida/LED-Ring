@@ -16,10 +16,17 @@ data class QuickColor(
     val composeColor: Color get() = Color(r, g, b)
 }
 
+data class BootPhaseSegment(
+    val weight: Float,
+    val color: Color
+)
+
 data class BootEffect(
     val command: String,
     val title: String,
-    val description: String
+    val description: String,
+    val durationLabel: String,
+    val phases: List<BootPhaseSegment> = emptyList()
 )
 
 enum class AfterBootTarget(val command: String, val baseLabel: String) {
@@ -83,16 +90,60 @@ object LedCatalog {
     )
 
     val bootEffects: List<BootEffect> = listOf(
-        BootEffect("BOOT0", "Kein Start-Effekt", "Direkt in den Legalen Modus Rot starten."),
-        BootEffect("BOOT1", "Sanftes Rot-Aufglühen", "Weiches Fade-In aller 24 LEDs auf Dauer-Rot (~2,6 s)."),
-        BootEffect("BOOT2", "Kreis-Füllung", "LEDs bauen sich rundherum im Uhrzeigersinn in Rot auf (~2,6 s)."),
-        BootEffect("BOOT3", "Doppel-Welle", "Zwei rote Lichtwellen laufen gleichzeitig von beiden Seiten zusammen (~2,6 s)."),
-        BootEffect("BOOT4", "Turbinen-Hochlauf", "Immer schneller werdender Licht-Spot bis zum Vollbild (~2,8 s)."),
-        BootEffect("BOOT5", "Weißer Blitz + Farb-Welle", "Kurzer weißer Blitz gefolgt von einer dynamischen Farb-Welle (~2,8 s)."),
-        BootEffect("BOOT6", "Regenbogen-Explosion", "Volle 360°-Regenbogen-Welle mit anschließendem Übergang (~3,0 s)."),
-        BootEffect("BOOT7", "Hyperdrive-Sequenz (Multi-Effekt)", "4 Phasen (~5,5 s): Blaues Aufglühen → Doppel-Turbine → Weißer Energie-Blitz → Rote Ring-Füllung."),
-        BootEffect("BOOT8", "Show- & Blaulicht-Intro (Multi-Effekt)", "4 Phasen (~6,0 s): Rot/Blau-Blitze → Schnelle Regenbogen-Rotation → Sternenfunkeln → Rot-Fade."),
-        BootEffect("BOOT9", "Feuer-Zündung & Komet (Multi-Effekt)", "4 Phasen (~5,8 s): Glut-Aufbau → Beschleunigter Komet → Feuer-Impuls → Sanftes Rot."),
-        BootEffect("BOOT10", "Grand Finale – Alles-in-Einem", "4 Phasen (~6,5 s): Cyan/Magenta Doppel-Welle → Cyberpunk-Pulse → Regenbogen-Explosion → Blitz + Rot-Glow.")
+        BootEffect("BOOT0", "Kein Start-Effekt", "Direkt in den Legalen Modus Rot starten.", "0 s"),
+        BootEffect("BOOT1", "Sanftes Rot-Aufglühen", "Weiches Fade-In aller 24 LEDs auf Dauer-Rot.", "2,6 s"),
+        BootEffect("BOOT2", "Kreis-Füllung", "LEDs bauen sich rundherum im Uhrzeigersinn in Rot auf.", "2,6 s"),
+        BootEffect("BOOT3", "Doppel-Welle", "Zwei rote Lichtwellen laufen gleichzeitig von beiden Seiten zusammen.", "2,6 s"),
+        BootEffect("BOOT4", "Turbinen-Hochlauf", "Immer schneller werdender Licht-Spot bis zum Vollbild.", "2,8 s"),
+        BootEffect("BOOT5", "Weißer Blitz + Farb-Welle", "Kurzer weißer Blitz gefolgt von einer dynamischen Farb-Welle.", "2,8 s"),
+        BootEffect("BOOT6", "Regenbogen-Explosion", "Volle 360°-Regenbogen-Welle mit anschließendem Übergang.", "3,0 s"),
+        BootEffect(
+            command = "BOOT7",
+            title = "Hyperdrive-Sequenz (Multi-Effekt)",
+            description = "Blaues Aufglühen → Doppel-Turbine → Weißer Energie-Blitz → Rote Ring-Füllung.",
+            durationLabel = "5,5 s",
+            phases = listOf(
+                BootPhaseSegment(0.25f, Color(0xFF2B6CB0)),
+                BootPhaseSegment(0.37f, Color(0xFF4FD1C5)),
+                BootPhaseSegment(0.10f, Color(0xFFF0E2D0)),
+                BootPhaseSegment(0.28f, Color(0xFFD92B2B))
+            )
+        ),
+        BootEffect(
+            command = "BOOT8",
+            title = "Show- & Blaulicht-Intro (Multi-Effekt)",
+            description = "Rot/Blau-Blitze → Schnelle Regenbogen-Rotation → Sternenfunkeln → Rot-Fade.",
+            durationLabel = "6,0 s",
+            phases = listOf(
+                BootPhaseSegment(0.28f, Color(0xFF3B82F6)),
+                BootPhaseSegment(0.34f, Color(0xFFD89C4E)),
+                BootPhaseSegment(0.20f, Color(0xFFF0E2D0)),
+                BootPhaseSegment(0.18f, Color(0xFFD92B2B))
+            )
+        ),
+        BootEffect(
+            command = "BOOT9",
+            title = "Feuer-Zündung & Komet (Multi-Effekt)",
+            description = "Glut-Aufbau → Beschleunigter Komet → Feuer-Impuls → Sanftes Rot.",
+            durationLabel = "5,8 s",
+            phases = listOf(
+                BootPhaseSegment(0.30f, Color(0xFFC05621)),
+                BootPhaseSegment(0.38f, Color(0xFFECC94B)),
+                BootPhaseSegment(0.16f, Color(0xFFDD6B20)),
+                BootPhaseSegment(0.16f, Color(0xFFD92B2B))
+            )
+        ),
+        BootEffect(
+            command = "BOOT10",
+            title = "Grand Finale – Alles-in-Einem",
+            description = "Cyan/Magenta Doppel-Welle → Cyberpunk-Pulse → Regenbogen-Explosion → Blitz + Rot-Glow.",
+            durationLabel = "6,5 s",
+            phases = listOf(
+                BootPhaseSegment(0.24f, Color(0xFF38B2AC)),
+                BootPhaseSegment(0.30f, Color(0xFFB83280)),
+                BootPhaseSegment(0.26f, Color(0xFFD89C4E)),
+                BootPhaseSegment(0.20f, Color(0xFFD92B2B))
+            )
+        )
     )
 }
