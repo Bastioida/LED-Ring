@@ -2,7 +2,11 @@ name: Build Android APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,8 +28,21 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug
 
-      - name: Upload APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: LED-Ring-Controller-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish Direct Download Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk LED-Ring-Controller.apk
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest LED-Ring-Controller.apk --clobber
+          else
+            gh release create latest LED-Ring-Controller.apk \
+              --title "LED Ring Controller (Neueste Version)" \
+              --notes "Direkter APK-Download (kein ZIP, kein GitHub-Login nötig): 32 Animationen, 16 Einschalt-Effekte, Feintuning, Einzel-LED-Maler, 6 Favoriten-Presets & Sleep-Timer."
+          fi

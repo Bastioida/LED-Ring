@@ -302,7 +302,7 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
         if (index !in 0..5) return
         val st = _uiState.value
         val preset = FavoritePreset(
-            mode = st.mode,
+            mode = st.activeMode,
             redBrightness = st.redBrightness,
             generalBrightness = st.generalBrightness,
             speed = st.effectSpeed,
