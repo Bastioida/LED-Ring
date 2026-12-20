@@ -2,9 +2,19 @@ package com.ledring.controller.model
 
 import androidx.compose.ui.graphics.Color
 
+enum class EffectCategory(val label: String) {
+    ALL("Alle (32)"),
+    ORBIT("Umlauf"),
+    GLOW("Glow"),
+    COLOR("Farbe"),
+    SIGNAL("Signal"),
+    SHOW("Show")
+}
+
 data class LedEffect(
     val command: String,
-    val name: String
+    val name: String,
+    val category: EffectCategory
 )
 
 data class QuickColor(
@@ -27,6 +37,28 @@ data class BootEffect(
     val description: String,
     val durationLabel: String,
     val phases: List<BootPhaseSegment> = emptyList()
+)
+
+data class RgbColor(
+    val r: Int,
+    val g: Int,
+    val b: Int
+) {
+    val composeColor: Color get() = Color(r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
+}
+
+data class FavoritePreset(
+    val mode: String,
+    val redBrightness: Int,
+    val generalBrightness: Int,
+    val speed: Int,
+    val primaryColor: RgbColor,
+    val secondaryColor: RgbColor,
+    val direction: Int,
+    val mirror: Int,
+    val spotWidth: Int,
+    val trail: Int,
+    val bgGlow: Int
 )
 
 enum class AfterBootTarget(val command: String, val baseLabel: String) {
@@ -62,22 +94,38 @@ sealed interface ConnectionState {
 
 object LedCatalog {
     val showEffects: List<LedEffect> = listOf(
-        LedEffect("M0", "Auto-Show (Alle Effekte)"),
-        LedEffect("M1", "Weißer Umlauf-Spot"),
-        LedEffect("M2", "Regenbogen-Welle"),
-        LedEffect("M3", "Blaues Atem-Pulsieren"),
-        LedEffect("M4", "Polizei-Blaulicht (Rot/Blau)"),
-        LedEffect("M5", "Komet / Lichtschweif"),
-        LedEffect("M6", "Feuer / Lagerfeuer-Flackern"),
-        LedEffect("M7", "Knight Rider (Scanner)"),
-        LedEffect("M8", "Sternenfunkeln (Sparkle)"),
-        LedEffect("M9", "Theater-Lauflicht (Chase)"),
-        LedEffect("M10", "Farb-Stroboskop"),
-        LedEffect("M11", "Cyberpunk / Neon-Pulse"),
-        LedEffect("M12", "Weiß-Glow + heller Spot"),
-        LedEffect("M13", "Rot-Glow + heller Spot"),
-        LedEffect("M14", "Lava / Sonnenuntergang"),
-        LedEffect("M15", "Ozean / Eis-Welle")
+        LedEffect("M0", "Auto-Show (Alle Effekte)", EffectCategory.SHOW),
+        LedEffect("M1", "Weißer Umlauf-Spot", EffectCategory.ORBIT),
+        LedEffect("M2", "Regenbogen-Welle", EffectCategory.COLOR),
+        LedEffect("M3", "Blaues Atem-Pulsieren", EffectCategory.GLOW),
+        LedEffect("M4", "Polizei-Blaulicht (Rot/Blau)", EffectCategory.SIGNAL),
+        LedEffect("M5", "Komet / Lichtschweif", EffectCategory.ORBIT),
+        LedEffect("M6", "Feuer / Lagerfeuer-Flackern", EffectCategory.SHOW),
+        LedEffect("M7", "Knight Rider (Scanner)", EffectCategory.ORBIT),
+        LedEffect("M8", "Sternenfunkeln (Sparkle)", EffectCategory.SHOW),
+        LedEffect("M9", "Theater-Lauflicht (Chase)", EffectCategory.SHOW),
+        LedEffect("M10", "Farb-Stroboskop", EffectCategory.SHOW),
+        LedEffect("M11", "Cyberpunk / Neon-Pulse", EffectCategory.COLOR),
+        LedEffect("M12", "Weiß-Glow + heller Spot", EffectCategory.GLOW),
+        LedEffect("M13", "Rot-Glow + heller Spot", EffectCategory.GLOW),
+        LedEffect("M14", "Lava / Sonnenuntergang", EffectCategory.COLOR),
+        LedEffect("M15", "Ozean / Eis-Welle", EffectCategory.COLOR),
+        LedEffect("M16", "Dual-Umlauf-Spot (2×)", EffectCategory.ORBIT),
+        LedEffect("M17", "Triple-Turbine (3× Rotor)", EffectCategory.ORBIT),
+        LedEffect("M18", "Quad-Radar (4× Kreuz)", EffectCategory.ORBIT),
+        LedEffect("M19", "Farb-Glow + heller Spot", EffectCategory.GLOW),
+        LedEffect("M20", "Gegenlauf-Kollision", EffectCategory.ORBIT),
+        LedEffect("M21", "Herzschlag (Doppel-Puls)", EffectCategory.GLOW),
+        LedEffect("M22", "Matrix-Regen (Tropfen)", EffectCategory.SHOW),
+        LedEffect("M23", "Plasma-Aurora (Nordlicht)", EffectCategory.COLOR),
+        LedEffect("M24", "Warnblinker / Baustelle", EffectCategory.SIGNAL),
+        LedEffect("M25", "Blinker Links (Lauflicht)", EffectCategory.SIGNAL),
+        LedEffect("M26", "Blinker Rechts (Lauflicht)", EffectCategory.SIGNAL),
+        LedEffect("M27", "F1-Bremslicht (3× + Rot)", EffectCategory.SIGNAL),
+        LedEffect("M28", "Yin-Yang (2-Farben-Drehung)", EffectCategory.COLOR),
+        LedEffect("M29", "Pendel / Metronom", EffectCategory.ORBIT),
+        LedEffect("M30", "Konfetti / Party-Blitze", EffectCategory.SHOW),
+        LedEffect("M31", "Radar-Sweep (Sonar)", EffectCategory.ORBIT)
     )
 
     val quickColors: List<QuickColor> = listOf(
@@ -90,7 +138,7 @@ object LedCatalog {
     )
 
     val bootEffects: List<BootEffect> = listOf(
-        BootEffect("BOOT0", "Kein Start-Effekt", "Direkt in den Legalen Modus Rot starten.", "0 s"),
+        BootEffect("BOOT0", "Kein Start-Effekt", "Direkt in den Zielmodus wechseln.", "0 s"),
         BootEffect("BOOT1", "Sanftes Rot-Aufglühen", "Weiches Fade-In aller 24 LEDs auf Dauer-Rot.", "2,6 s"),
         BootEffect("BOOT2", "Kreis-Füllung", "LEDs bauen sich rundherum im Uhrzeigersinn in Rot auf.", "2,6 s"),
         BootEffect("BOOT3", "Doppel-Welle", "Zwei rote Lichtwellen laufen gleichzeitig von beiden Seiten zusammen.", "2,6 s"),
@@ -143,6 +191,65 @@ object LedCatalog {
                 BootPhaseSegment(0.30f, Color(0xFFB83280)),
                 BootPhaseSegment(0.26f, Color(0xFFD89C4E)),
                 BootPhaseSegment(0.20f, Color(0xFFD92B2B))
+            )
+        ),
+        BootEffect(
+            command = "BOOT11",
+            title = "Herzschlag-Erwachen",
+            description = "3 stärker werdende Herzschläge → weißer Energie-Impuls → ruhiges Aufglühen.",
+            durationLabel = "4,5 s",
+            phases = listOf(
+                BootPhaseSegment(0.62f, Color(0xFFA41A1A)),
+                BootPhaseSegment(0.12f, Color(0xFFF0E2D0)),
+                BootPhaseSegment(0.26f, Color(0xFFD92B2B))
+            )
+        ),
+        BootEffect(
+            command = "BOOT12",
+            title = "Yin-Yang-Kollision (2 Farben)",
+            description = "Haupt- & Zweitfarbe rasen aufeinander zu → Kollisions-Blitz → Vollring.",
+            durationLabel = "5,2 s",
+            phases = listOf(
+                BootPhaseSegment(0.42f, Color(0xFF38B2AC)),
+                BootPhaseSegment(0.18f, Color(0xFFF0E2D0)),
+                BootPhaseSegment(0.24f, Color(0xFFD89C4E)),
+                BootPhaseSegment(0.16f, Color(0xFFD92B2B))
+            )
+        ),
+        BootEffect(
+            command = "BOOT13",
+            title = "Radar-Lock & Scan",
+            description = "2× Sonar-Scan → Beschleunigung auf Ziel-Lock → grüne Bestätigung → Rot.",
+            durationLabel = "5,6 s",
+            phases = listOf(
+                BootPhaseSegment(0.45f, Color(0xFF2F855A)),
+                BootPhaseSegment(0.29f, Color(0xFF63B365)),
+                BootPhaseSegment(0.12f, Color(0xFFF0E2D0)),
+                BootPhaseSegment(0.14f, Color(0xFFD92B2B))
+            )
+        ),
+        BootEffect(
+            command = "BOOT14",
+            title = "Aurora-Sonnenaufgang",
+            description = "Tiefes Nacht-Indigo → Nordlicht-Smaragd → warmes Gold-Morgenrot → Zielmodus.",
+            durationLabel = "6,2 s",
+            phases = listOf(
+                BootPhaseSegment(0.28f, Color(0xFF4C51BF)),
+                BootPhaseSegment(0.28f, Color(0xFF38A169)),
+                BootPhaseSegment(0.26f, Color(0xFFD89C4E)),
+                BootPhaseSegment(0.18f, Color(0xFFD92B2B))
+            )
+        ),
+        BootEffect(
+            command = "BOOT15",
+            title = "F1-Startampel & Launch",
+            description = "5 rote Start-Sektoren nacheinander → Ampel aus → Vollgas-Turbinen-Launch.",
+            durationLabel = "7,0 s",
+            phases = listOf(
+                BootPhaseSegment(0.52f, Color(0xFFD92B2B)),
+                BootPhaseSegment(0.10f, Color(0xFF2A201F)),
+                BootPhaseSegment(0.26f, Color(0xFFD89C4E)),
+                BootPhaseSegment(0.12f, Color(0xFFF0E2D0))
             )
         )
     )
