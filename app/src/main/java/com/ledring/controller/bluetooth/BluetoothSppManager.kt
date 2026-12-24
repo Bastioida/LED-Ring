@@ -362,13 +362,26 @@ class BluetoothSppManager(private val context: Context) {
             }
 
             val resolvedName = device.name?.takeIf { it.isNotBlank() } ?: deviceName
+            val typeLabel = when (device.type) {
+                BluetoothDevice.DEVICE_TYPE_CLASSIC -> "Classic"
+                BluetoothDevice.DEVICE_TYPE_LE -> "BLE"
+                BluetoothDevice.DEVICE_TYPE_DUAL -> "Dual"
+                else -> "Unbekannt"
+            }
+            val bondLabel = when (device.bondState) {
+                BluetoothDevice.BOND_BONDED -> "Gekoppelt"
+                BluetoothDevice.BOND_BONDING -> "Koppelt"
+                else -> "Ungekoppelt"
+            }
             _connectionState.value = ConnectionState.Connecting(resolvedName)
-            _systemEvents.tryEmit("Verbinde über SPP mit $resolvedName ($normalized)…")
+            _systemEvents.tryEmit("Verbinde über SPP mit $resolvedName ($normalized · Typ=$typeLabel · $bondLabel)…")
 
             try {
                 if (hasScanPermission() && adapter.isDiscovering) {
                     adapter.cancelDiscovery()
                 }
+                // Kurze Pause nach Discovery-Abbruch (wichtig auf Samsung One UI 7 / Android 15)
+                delay(400L)
 
                 val btSocket = createAndConnectSocket(device)
                 socket = btSocket
@@ -376,7 +389,7 @@ class BluetoothSppManager(private val context: Context) {
 
                 val finalName = device.name?.takeIf { it.isNotBlank() } ?: resolvedName
                 _connectionState.value = ConnectionState.Connected(finalName, normalized)
-                _systemEvents.tryEmit("Verbunden mit $finalName (SPP UUID 00001101-...)")
+                _systemEvents.tryEmit("Verbunden mit $finalName (SPP bereit)")
                 _bondRefreshTrigger.tryEmit(Unit)
 
                 startReaderLoop(btSocket)
@@ -395,16 +408,37 @@ class BluetoothSppManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     private fun createAndConnectSocket(device: BluetoothDevice): BluetoothSocket {
-        return try {
-            val secureSocket = device.createRfcommSocketToServiceRecord(SPP_UUID)
-            secureSocket.connect()
-            secureSocket
-        } catch (firstError: IOException) {
-            // Fallback für manche HC-05 Module / Android-Versionen
-            val insecureSocket = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
-            insecureSocket.connect()
-            insecureSocket
+        val attempts: List<Pair<String, () -> BluetoothSocket>> = listOf(
+            "SPP-Secure" to { device.createRfcommSocketToServiceRecord(SPP_UUID) },
+            "SPP-Insecure" to { device.createInsecureRfcommSocketToServiceRecord(SPP_UUID) },
+            "RFCOMM-Ch1" to {
+                val m = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                m.invoke(device, 1) as BluetoothSocket
+            },
+            "RFCOMM-Ch1-Insecure" to {
+                val m = device.javaClass.getMethod("createInsecureRfcommSocket", Int::class.javaPrimitiveType)
+                m.invoke(device, 1) as BluetoothSocket
+            }
+        )
+
+        var lastError: IOException? = null
+        for ((label, factory) in attempts) {
+            var candidate: BluetoothSocket? = null
+            try {
+                candidate = factory()
+                candidate.connect()
+                _systemEvents.tryEmit("Socket verbunden über Methode: $label")
+                return candidate
+            } catch (e: Exception) {
+                try {
+                    candidate?.close()
+                } catch (_: IOException) {
+                }
+                lastError = (e as? IOException) ?: IOException(e.message ?: "Fehler bei $label", e)
+                _systemEvents.tryEmit("$label fehlgeschlagen (${lastError.message ?: "Timeout"}) – probiere Fallback…")
+            }
         }
+        throw lastError ?: IOException("Alle SPP/RFCOMM-Verbindungsversuche fehlgeschlagen")
     }
 
     private fun startReaderLoop(btSocket: BluetoothSocket) {
