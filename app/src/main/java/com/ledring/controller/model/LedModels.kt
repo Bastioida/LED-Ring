@@ -74,7 +74,8 @@ enum class AfterBootTarget(val command: String, val baseLabel: String) {
 
 data class BluetoothDeviceUi(
     val name: String,
-    val address: String
+    val address: String,
+    val isPaired: Boolean = true
 )
 
 enum class LogDirection { TX, RX, SYS }

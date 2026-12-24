@@ -228,10 +228,16 @@ fun MainScreen(
 
     if (state.showDeviceDialog) {
         BluetoothDeviceDialog(
-            devices = state.pairedDevices,
+            pairedDevices = state.pairedDevices,
+            discoveredDevices = state.discoveredDevices,
+            isScanning = state.isScanning,
+            initialMac = state.lastDeviceAddress,
             connectionState = state.connectionState,
             onConnect = { viewModel.connectToDevice(it) },
+            onConnectByMac = { viewModel.connectByMac(it) },
             onDisconnect = { viewModel.disconnectDevice() },
+            onStartScan = { viewModel.startBluetoothScan() },
+            onStopScan = { viewModel.stopBluetoothScan() },
             onRefresh = { viewModel.refreshPairedDevices() },
             onDismiss = { viewModel.closeDeviceDialog() }
         )

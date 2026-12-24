@@ -17,9 +17,8 @@ class MainActivity : ComponentActivity() {
 
     private val bluetoothPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        val allGranted = grants.values.all { it }
-        if (allGranted) {
+    ) { _ ->
+        if (viewModel.bluetoothManager.hasConnectPermission()) {
             viewModel.openDeviceDialog()
         }
     }
@@ -27,8 +26,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Beim ersten Start direkt Berechtigungen für Android 12+ anfragen
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !viewModel.bluetoothManager.hasConnectPermission()) {
+        // Beim ersten Start direkt Bluetooth-Berechtigungen anfragen
+        if (!hasRequiredPermissions()) {
             requestBluetoothPermissions()
         }
 
@@ -37,7 +36,7 @@ class MainActivity : ComponentActivity() {
                 MainScreen(
                     viewModel = viewModel,
                     onRequestDevicePicker = {
-                        if (viewModel.bluetoothManager.hasConnectPermission()) {
+                        if (hasRequiredPermissions()) {
                             viewModel.openDeviceDialog()
                         } else {
                             requestBluetoothPermissions()
@@ -46,6 +45,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private fun hasRequiredPermissions(): Boolean {
+        return viewModel.bluetoothManager.hasConnectPermission() &&
+            viewModel.bluetoothManager.hasScanPermission()
     }
 
     private fun requestBluetoothPermissions() {
@@ -57,7 +61,9 @@ class MainActivity : ComponentActivity() {
                 )
             )
         } else {
-            viewModel.openDeviceDialog()
+            bluetoothPermissionLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+            )
         }
     }
 }

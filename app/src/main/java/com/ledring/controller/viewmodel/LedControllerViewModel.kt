@@ -30,6 +30,9 @@ import java.util.Locale
 data class LedUiState(
     val connectionState: ConnectionState = ConnectionState.Disconnected,
     val pairedDevices: List<BluetoothDeviceUi> = emptyList(),
+    val discoveredDevices: List<BluetoothDeviceUi> = emptyList(),
+    val isScanning: Boolean = false,
+    val lastDeviceAddress: String = "",
     val showDeviceDialog: Boolean = false,
     val selectedTab: Int = 0, // 0 = Steuerung, 1 = Feintuning, 2 = Start-Effekte
     val selectedCategory: EffectCategory = EffectCategory.ALL,
@@ -83,6 +86,7 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
 
     private val _uiState = MutableStateFlow(
         LedUiState(
+            lastDeviceAddress = prefs.lastDeviceAddress ?: "",
             redBrightness = prefs.redBrightness,
             generalBrightness = prefs.generalBrightness,
             effectSpeed = prefs.effectSpeed,
@@ -125,6 +129,21 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
                 appendLog(LogDirection.SYS, msg)
             }
         }
+        viewModelScope.launch {
+            bluetoothManager.isScanning.collect { scanning ->
+                _uiState.update { it.copy(isScanning = scanning) }
+            }
+        }
+        viewModelScope.launch {
+            bluetoothManager.discoveredDevices.collect { found ->
+                _uiState.update { it.copy(discoveredDevices = found) }
+            }
+        }
+        viewModelScope.launch {
+            bluetoothManager.bondRefreshTrigger.collect {
+                refreshPairedDevices()
+            }
+        }
     }
 
     fun selectTab(index: Int) { _uiState.update { it.copy(selectedTab = index) } }
@@ -133,17 +152,41 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
     fun openDeviceDialog() {
         val devices = bluetoothManager.getPairedDevices()
         _uiState.update { it.copy(pairedDevices = devices, showDeviceDialog = true) }
+        if (bluetoothManager.hasScanPermission() && bluetoothManager.isBluetoothEnabled()) {
+            bluetoothManager.startDiscovery()
+        }
     }
-    fun closeDeviceDialog() { _uiState.update { it.copy(showDeviceDialog = false) } }
+    fun closeDeviceDialog() {
+        bluetoothManager.stopDiscovery()
+        _uiState.update { it.copy(showDeviceDialog = false) }
+    }
     fun refreshPairedDevices() {
         val devices = bluetoothManager.getPairedDevices()
         _uiState.update { it.copy(pairedDevices = devices) }
     }
+    fun startBluetoothScan() {
+        refreshPairedDevices()
+        bluetoothManager.startDiscovery()
+    }
+    fun stopBluetoothScan() {
+        bluetoothManager.stopDiscovery()
+    }
 
     fun connectToDevice(device: BluetoothDeviceUi) {
         prefs.lastDeviceAddress = device.address
+        _uiState.update { it.copy(lastDeviceAddress = device.address) }
         closeDeviceDialog()
         bluetoothManager.connect(device.address) {
+            appendLog(LogDirection.TX, "BTCONN\\n (Grün-Bestätigung)")
+        }
+    }
+
+    fun connectByMac(macAddress: String) {
+        val normalized = macAddress.trim().uppercase().replace('-', ':')
+        prefs.lastDeviceAddress = normalized
+        _uiState.update { it.copy(lastDeviceAddress = normalized) }
+        closeDeviceDialog()
+        bluetoothManager.connect(normalized) {
             appendLog(LogDirection.TX, "BTCONN\\n (Grün-Bestätigung)")
         }
     }
