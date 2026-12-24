@@ -81,7 +81,7 @@ fun BluetoothDeviceDialog(
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = "Bluetooth Classic (SPP) · Suche & Direkt-Kopplung",
+                    text = "Bluetooth Classic (SPP) & BLE UART · Auto-Erkennung",
                     style = MaterialTheme.typography.labelSmall,
                     color = AppColors.TextDim
                 )
@@ -133,7 +133,7 @@ fun BluetoothDeviceDialog(
                     if (newDevices.isNotEmpty()) {
                         item(key = "header_found") {
                             Text(
-                                text = "NEU GEFUNDEN (Direkt koppeln & verbinden · PIN 1234)",
+                                text = "NEU GEFUNDEN (Classic SPP & BLE)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -142,7 +142,7 @@ fun BluetoothDeviceDialog(
                             DeviceRowCard(
                                 device = dev,
                                 isConnectedToThis = false,
-                                actionLabel = "Koppeln",
+                                actionLabel = if (dev.isBle) "Verbinden" else "Koppeln",
                                 onConnect = { onConnect(dev) },
                                 onDisconnect = onDisconnect
                             )
@@ -317,7 +317,7 @@ private fun DeviceRowCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = device.address,
+                    text = "${device.address} · ${if (device.isBle) "BLE" else "SPP"}",
                     style = MaterialTheme.typography.labelSmall,
                     color = AppColors.TextDim
                 )
