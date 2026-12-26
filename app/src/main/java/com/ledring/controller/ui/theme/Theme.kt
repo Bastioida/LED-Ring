@@ -14,93 +14,102 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Shared interaction & animation tokens following Emil Kowalski's design-engineering discipline:
- * - Strong ease-out for instant responsiveness
+ * Shared interaction & animation tokens (NightCockpit Hardware UI + Emil Kowalski motion discipline):
+ * - Crisp ease-out state transitions (100-200 ms)
  * - Exit transitions faster than enter transitions
- * - Subtle tactile press scale (0.97) on GPU compositor transform only
+ * - GPU-only tactile press scale (0.97) with spring return
  */
 object MotionTokens {
     val EaseOutStrong = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
     val EaseInOutStrong = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)
-    const val EnterMs = 210
+    const val EnterMs = 200
     const val ExitMs = 140
-    const val ColorMs = 180
+    const val ColorMs = 160
     const val PressScale = 0.97f
 
     fun <T> pressSpring() = spring<T>(
-        dampingRatio = 0.78f,
+        dampingRatio = 0.80f,
         stiffness = Spring.StiffnessHigh
     )
 }
 
+/**
+ * NightCockpit Hardware UI Color Tokens (from Stitch DESIGN.md)
+ */
 object AppColors {
-    // Deep AMOLED Obsidian & Layered Dark Glass Surfaces
-    val Background = Color(0xFF08090D)
-    val HeaderBg = Color(0xFF0D0F16)
-    val Surface = Color(0xFF12151F)
-    val Surface2 = Color(0xFF181C29)
-    val Surface3 = Color(0xFF212638)
-    val DrawerBg = Color(0xFF0C0E14)
-    val LogTerminalBg = Color(0xFF07080C)
-    val SliderTrackInactive = Color(0xFF252A3B)
-    val PresetIdleBg = Color(0xFF1A1419)
-    val PresetIdleBorder = Color(0xFF42232A)
-    val StopIdleBg = Color(0xFF161924)
-    val StopIdleBorder = Color(0xFF262B3D)
-    val StopLitBg = Color(0xFF5D1A22)
-    val DisconnectBannerBg = Color(0xFF1E1216)
+    // Deep Neutral Dark Surfaces (NightCockpit)
+    val Background = Color(0xFF0E1416)
+    val SurfaceLowest = Color(0xFF090F11)
+    val HeaderBg = Color(0xFF161D1E)          // surface-container-low
+    val SurfaceLow = Color(0xFF161D1E)
+    val Surface = Color(0xFF1A2122)           // surface-container
+    val Surface2 = Color(0xFF252B2D)          // surface-container-high
+    val Surface3 = Color(0xFF303638)          // surface-container-highest
+    val DrawerBg = Color(0xFF161D1E)
+    val LogTerminalBg = Color(0xFF090F11)
+    val SliderTrackInactive = Color(0xFF303638)
+    val DisconnectBannerBg = Color(0xFF2B0B0D)
 
-    val Border = Color(0xFF23283A)
-    val BorderStrong = Color(0xFF343C54)
-    val GlassHighlight = Color(0x1AFFFFFF)
+    // Borders & Outlines
+    val Border = Color(0xFF3C494C)            // outline-variant
+    val BorderSubtle = Color(0xFF2A3437)
+    val BorderStrong = Color(0xFF869397)      // outline
+    val GlassHighlight = Color(0x14FFFFFF)
 
-    // High-Contrast Neutral Ink (WCAG AA+ on all dark surfaces)
-    val TextPrimary = Color(0xFFF4F6FA)
-    val TextMuted = Color(0xFFA8B1C2)
-    val TextDim = Color(0xFF7B8599)
+    // High-Contrast Crisp Dark-Mode Ink (WCAG AA+)
+    val TextPrimary = Color(0xFFDEE3E5)       // on-surface
+    val TextMuted = Color(0xFFBBC9CD)         // on-surface-variant
+    val TextDim = Color(0xFF869397)           // outline
+
+    // Primary Interactive Accent — Electric Turquoise (NightCockpit signature)
+    val Primary = Color(0xFF49D7F4)
+    val OnPrimary = Color(0xFF00363F)
+    val PrimaryContainer = Color(0xFF00B8D4)
+    val OnPrimaryContainer = Color(0xFF00444F)
+    val PrimaryTint = Color(0xFF112A30)
+    val PrimaryBorder = Color(0xFF246A7A)
+
+    // Compatibility aliases so shared dialogs/components seamlessly adopt Electric Turquoise
+    val Ochre = Primary
+    val OchreInk = Primary
+    val OchreSurface = PrimaryTint
+    val OchreBorder = PrimaryBorder
+    val OchreOnFill = OnPrimary
 
     // Street-Legal Safelight Crimson (reserved exclusively for Legal Mode & warnings)
-    val LegalRed = Color(0xFFE53935)
+    val LegalRed = Color(0xFFE5252A)
     val LegalRedDeep = Color(0xFFB71C24)
-    val LegalRedBright = Color(0xFFFF5252)
-    val LegalRedSurface = Color(0xFF1C1014)
-    val LegalRedBorder = Color(0xFF6B222A)
-    val LegalRedBadgeIdle = Color(0xFF2B151B)
-    val LegalRedText = Color(0xFFFFE5E5)
-    val LegalOnFill = Color(0xFFFFF8F8)
-
-    // Refined Luminous Amber Accent (interactive primary controls)
-    val Ochre = Color(0xFFF5A524)
-    val OchreInk = Color(0xFFFFCF7A)
-    val OchreSurface = Color(0xFF1E1A14)
-    val OchreBorder = Color(0xFF5C4520)
-    val OchreCodeBg = Color(0x1FF5A524)
-    val OchreOnFill = Color(0xFF140E05)
+    val LegalRedBright = Color(0xFFFF5A5E)
+    val LegalRedSurface = Color(0xFF3B090B)
+    val LegalRedCardBg = Color(0xFF270B0D)
+    val LegalRedBorder = Color(0xFF7A1D21)
+    val LegalRedText = Color(0xFFFFDAD8)
+    val LegalOnFill = Color(0xFFFFFFFF)
 
     // Connected Status Emerald
     val ConnectedGreen = Color(0xFF22C55E)
-    val ConnectedBg = Color(0xFF0F2117)
+    val ConnectedBg = Color(0xFF0F2619)
     val ConnectedBorder = Color(0xFF1F5736)
 
-    // Category Accent Dots for Effects Grid
-    val CatOrbit = Color(0xFF38BDF8)
-    val CatGlow = Color(0xFFFBBF24)
+    // Category Accent Dots
+    val CatOrbit = Color(0xFF49D7F4)
+    val CatGlow = Color(0xFFFDE68A)
     val CatColor = Color(0xFFC084FC)
-    val CatSignal = Color(0xFFFB7185)
-    val CatShow = Color(0xFF34D399)
+    val CatSignal = Color(0xFFE5252A)
+    val CatShow = Color(0xFF22C55E)
 
     // Hardware RGB Channel Indicators
-    val ChannelRed = Color(0xFFEF4444)
+    val ChannelRed = Color(0xFFE5252A)
     val ChannelGreen = Color(0xFF22C55E)
-    val ChannelBlue = Color(0xFF3B82F6)
+    val ChannelBlue = Color(0xFF2563EB)
     val SwatchRing = Color(0x4DFFFFFF)
 }
 
-private val ObsidianGlassDarkColors = darkColorScheme(
-    primary = AppColors.Ochre,
-    onPrimary = AppColors.OchreOnFill,
-    primaryContainer = AppColors.OchreSurface,
-    onPrimaryContainer = AppColors.OchreInk,
+private val NightCockpitDarkColors = darkColorScheme(
+    primary = AppColors.Primary,
+    onPrimary = AppColors.OnPrimary,
+    primaryContainer = AppColors.PrimaryTint,
+    onPrimaryContainer = AppColors.Primary,
     secondary = AppColors.LegalRed,
     onSecondary = AppColors.LegalOnFill,
     secondaryContainer = AppColors.LegalRedSurface,
@@ -117,7 +126,7 @@ private val ObsidianGlassDarkColors = darkColorScheme(
     onError = AppColors.LegalOnFill
 )
 
-val SafelightTypography = Typography(
+val NightCockpitTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
@@ -128,15 +137,15 @@ val SafelightTypography = Typography(
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 19.sp,
+        fontSize = 18.5.sp,
         lineHeight = 24.sp,
-        letterSpacing = (-0.3).sp
+        letterSpacing = (-0.25).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp,
         letterSpacing = (-0.1).sp
     ),
     titleSmall = TextStyle(
@@ -188,8 +197,8 @@ val SafelightTypography = Typography(
 @Composable
 fun LedRingControllerTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = ObsidianGlassDarkColors,
-        typography = SafelightTypography,
+        colorScheme = NightCockpitDarkColors,
+        typography = NightCockpitTypography,
         content = content
     )
 }

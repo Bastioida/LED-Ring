@@ -75,23 +75,23 @@ fun PixelRingPainter(
         val ledR = min(cx, cy) * 0.082f
 
         drawCircle(
-            color = Color(0xFF0E1119),
+            color = AppColors.Surface3,
             radius = outerR,
             center = Offset(cx, cy)
         )
         drawCircle(
-            color = AppColors.BorderStrong,
+            color = AppColors.Border,
             radius = outerR,
             center = Offset(cx, cy),
             style = Stroke(width = 1.4.dp.toPx())
         )
         drawCircle(
-            color = AppColors.Background,
+            color = AppColors.SurfaceLowest,
             radius = innerR,
             center = Offset(cx, cy)
         )
         drawCircle(
-            color = AppColors.Border,
+            color = AppColors.BorderSubtle,
             radius = innerR,
             center = Offset(cx, cy),
             style = Stroke(width = 1.1.dp.toPx())

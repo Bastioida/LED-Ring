@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ledring.controller.model.LedCatalog
 import com.ledring.controller.model.RgbColor
 import com.ledring.controller.ui.theme.AppColors
 import com.ledring.controller.ui.theme.MotionTokens
@@ -49,7 +50,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Emil Kowalski tactile press feedback:
+ * Tactile press feedback:
  * GPU-only scale transform (0.97) with spring physics — never shifts layout bounds.
  */
 fun Modifier.tactilePress(
@@ -69,23 +70,193 @@ fun Modifier.tactilePress(
 }
 
 /**
- * Computes an ambient glow color matching the active LED ring mode for the hero card wash.
+ * Computes an ambient glow color matching the active LED ring mode.
  */
 fun computeAmbientGlowColor(state: LedUiState): Color {
     return when {
-        state.activeMode == "OFF" -> Color(0xFF1F2433)
+        state.activeMode == "OFF" -> AppColors.Surface3
         state.activeMode == "LEGAL" -> AppColors.LegalRed
         state.activeMode == "COLOR" -> state.primaryColor.composeColor
         state.activeMode == "CUSTOM_PIX" -> state.painterBrushColor.composeColor
         state.activeMode == "M1" || state.activeMode == "M12" -> Color(0xFFE2E8F0)
-        state.activeMode == "M13" || state.activeMode == "M7" || state.activeMode == "M27" -> AppColors.LegalRed
-        state.activeMode == "M3" || state.activeMode == "M5" || state.activeMode == "M15" -> Color(0xFF38BDF8)
-        state.activeMode == "M4" -> Color(0xFF3B82F6)
+        state.activeMode == "M13" || state.activeMode == "M7" || state.activeMode == "M27" || state.activeMode == "M21" -> AppColors.LegalRed
+        state.activeMode == "M3" || state.activeMode == "M5" || state.activeMode == "M15" || state.activeMode == "M17" -> AppColors.Primary
+        state.activeMode == "M4" -> Color(0xFF2563EB)
         state.activeMode == "M6" || state.activeMode == "M14" || state.activeMode == "M24" || state.activeMode == "M25" || state.activeMode == "M26" -> Color(0xFFF97316)
-        state.activeMode == "M22" -> Color(0xFF22C55E)
-        state.activeMode == "M11" -> Color(0xFFD946EF)
+        state.activeMode == "M22" || state.activeMode == "M31" -> AppColors.ConnectedGreen
+        state.activeMode == "M11" -> Color(0xFFEC4899)
         else -> state.primaryColor.composeColor
     }
+}
+
+/**
+ * Compact 24-LED live animated ring preview used in Option C's top bar and Stitch's Anpassen header.
+ */
+@Composable
+fun CompactLiveRing(
+    state: LedUiState,
+    ringSize: Dp = 80.dp,
+    showGeometryPreview: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val isAnimated = !showGeometryPreview && state.activeMode.startsWith("M")
+    var timeSec by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(isAnimated) {
+        if (!isAnimated) return@LaunchedEffect
+        var startMs = -1L
+        while (true) {
+            withFrameMillis { frameMs ->
+                if (startMs < 0L) startMs = frameMs
+                timeSec = (frameMs - startMs) / 1000f
+            }
+        }
+    }
+
+    val ambientColor by animateColorAsState(
+        targetValue = if (showGeometryPreview) AppColors.Primary else computeAmbientGlowColor(state),
+        animationSpec = tween(durationMillis = MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+        label = "CompactRingAmbient"
+    )
+
+    val ledColors = remember(
+        showGeometryPreview,
+        state.activeMode,
+        state.redBrightness,
+        state.generalBrightness,
+        state.effectSpeed,
+        state.primaryColor,
+        state.secondaryColor,
+        state.direction,
+        state.mirror,
+        state.spotWidth,
+        state.trail,
+        state.bgGlow,
+        state.rotOffset,
+        state.customPixels,
+        if (isAnimated) (timeSec * 24f).toInt() else 0
+    ) {
+        if (showGeometryPreview) {
+            computeGeometryPreviewLeds(state)
+        } else {
+            computePreviewLeds(state, timeSec)
+        }
+    }
+
+    Canvas(modifier = modifier.size(ringSize)) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val minDim = min(cx, cy)
+        val outerR = minDim * 0.94f
+        val innerR = minDim * 0.60f
+        val ringR = minDim * 0.77f
+        val ledR = minDim * 0.082f
+
+        if (showGeometryPreview || state.activeMode != "OFF") {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        ambientColor.copy(alpha = 0.22f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = minDim * 1.04f
+                ),
+                radius = minDim * 1.04f,
+                center = Offset(cx, cy)
+            )
+        }
+
+        // Anodized NightCockpit ring housing
+        drawCircle(
+            color = AppColors.Surface3,
+            radius = outerR,
+            center = Offset(cx, cy)
+        )
+        drawCircle(
+            color = AppColors.Border,
+            radius = outerR,
+            center = Offset(cx, cy),
+            style = Stroke(width = 1.dp.toPx())
+        )
+        drawCircle(
+            color = AppColors.SurfaceLowest,
+            radius = innerR,
+            center = Offset(cx, cy)
+        )
+        drawCircle(
+            color = AppColors.BorderSubtle,
+            radius = innerR,
+            center = Offset(cx, cy),
+            style = Stroke(width = 1.dp.toPx())
+        )
+
+        for (i in 0 until 24) {
+            val phys = (i + state.rotOffset) % 24
+            val angle = (phys / 24.0) * PI * 2.0 - PI / 2.0
+            val lx = cx + (cos(angle) * ringR).toFloat()
+            val ly = cy + (sin(angle) * ringR).toFloat()
+            val col = ledColors[i]
+            val lum = maxOf(col.r, col.g, col.b) / 255f
+
+            if (lum > 0.03f) {
+                val c = col.composeColor
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            c.copy(alpha = (0.58f * lum).coerceIn(0f, 0.65f)),
+                            Color.Transparent
+                        ),
+                        center = Offset(lx, ly),
+                        radius = ledR * 2.3f
+                    ),
+                    radius = ledR * 2.3f,
+                    center = Offset(lx, ly)
+                )
+                drawCircle(
+                    color = c,
+                    radius = ledR,
+                    center = Offset(lx, ly)
+                )
+            } else {
+                drawCircle(
+                    color = AppColors.Surface2,
+                    radius = ledR * 0.84f,
+                    center = Offset(lx, ly)
+                )
+            }
+        }
+    }
+}
+
+private fun computeGeometryPreviewLeds(state: LedUiState): List<RgbColor> {
+    val buf = Array(24) { RgbColor(0, 0, 0) }
+    val bgFactor = if (state.bgGlow <= 0) 0f else (state.bgGlow / 100f).coerceIn(0.12f, 0.65f)
+    for (i in 0 until 24) {
+        buf[i] = RgbColor(
+            (73 * bgFactor).toInt(),
+            (215 * bgFactor).toInt(),
+            (244 * bgFactor).toInt()
+        )
+    }
+    val w = state.spotWidth.coerceIn(1, 6)
+    val trailLen = ((state.trail / 100f) * 5f).roundToInt()
+    val dir = if (state.direction == 1) -1 else 1
+    for (k in 0 until w) {
+        val idx = ((k * dir) % 24 + 24) % 24
+        buf[idx] = RgbColor(73, 215, 244)
+    }
+    for (t in 1..trailLen) {
+        val f = (1f - t.toFloat() / (trailLen + 1f)) * 0.72f
+        val idx = ((-t * dir) % 24 + 24) % 24
+        buf[idx] = RgbColor((73 * f).toInt(), (215 * f).toInt(), (244 * f).toInt())
+    }
+    if (state.mirror == 1) {
+        for (i in 0 until 12) {
+            buf[23 - i] = buf[i]
+        }
+    }
+    return buf.toList()
 }
 
 @Composable
@@ -152,7 +323,6 @@ fun LiveRingHero(
             val ringR = minDim * 0.79f
             val ledR = minDim * 0.068f
 
-            // Subtle ambient radial halo behind ring
             if (state.activeMode != "OFF") {
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -169,31 +339,21 @@ fun LiveRingHero(
                 )
             }
 
-            // Dark anodized ring housing
+            drawCircle(color = AppColors.Surface3, radius = outerR, center = Offset(cx, cy))
             drawCircle(
-                color = Color(0xFF0E1119),
-                radius = outerR,
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                color = Color(0xFF282F44),
+                color = AppColors.Border,
                 radius = outerR,
                 center = Offset(cx, cy),
                 style = Stroke(width = 1.2.dp.toPx())
             )
+            drawCircle(color = AppColors.SurfaceLowest, radius = innerR, center = Offset(cx, cy))
             drawCircle(
-                color = AppColors.Background,
-                radius = innerR,
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                color = Color(0xFF1F2436),
+                color = AppColors.BorderSubtle,
                 radius = innerR,
                 center = Offset(cx, cy),
                 style = Stroke(width = 1.dp.toPx())
             )
 
-            // 24 individual LEDs with realistic radial light bloom
             for (i in 0 until 24) {
                 val phys = (i + state.rotOffset) % 24
                 val angle = (phys / 24.0) * PI * 2.0 - PI / 2.0
@@ -216,28 +376,18 @@ fun LiveRingHero(
                         radius = ledR * 2.5f,
                         center = Offset(lx, ly)
                     )
-                    drawCircle(
-                        color = c,
-                        radius = ledR,
-                        center = Offset(lx, ly)
-                    )
-                    // Specular LED core highlight
+                    drawCircle(color = c, radius = ledR, center = Offset(lx, ly))
                     drawCircle(
                         color = Color.White.copy(alpha = (0.45f * lum).coerceIn(0f, 0.5f)),
                         radius = ledR * 0.42f,
                         center = Offset(lx, ly)
                     )
                 } else {
-                    drawCircle(
-                        color = Color(0xFF1A1E2B),
-                        radius = ledR * 0.88f,
-                        center = Offset(lx, ly)
-                    )
+                    drawCircle(color = AppColors.Surface2, radius = ledR * 0.88f, center = Offset(lx, ly))
                 }
             }
         }
 
-        // Crisp center telemetry readout
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -264,13 +414,13 @@ fun LiveRingHero(
     }
 }
 
-private fun shortCenterModeLabel(state: LedUiState): String {
+fun shortCenterModeLabel(state: LedUiState): String {
     return when (state.activeMode) {
         "LEGAL" -> "Legaler Modus"
-        "OFF" -> "Ring aus"
-        "COLOR" -> com.ledring.controller.model.LedCatalog.colorDisplayName(state.primaryColor)
+        "OFF" -> "Ausgeschaltet"
+        "COLOR" -> LedCatalog.colorDisplayName(state.primaryColor)
         "CUSTOM_PIX" -> "LED-Maler"
-        else -> com.ledring.controller.model.LedCatalog.showEffects
+        else -> LedCatalog.showEffects
             .firstOrNull { it.command == state.activeMode }
             ?.name
             ?.substringBefore(" (")
@@ -445,16 +595,15 @@ private fun computePreviewLeds(state: LedUiState, rawSec: Float): List<RgbColor>
             }
         }
         else -> {
-            // Smooth dynamic orbit/wave preview for remaining show modes
             val head = (t * 14f).toInt() * dir
             val len = maxOf(5, state.spotWidth + tailLen)
             for (k in 0 until len) {
                 val f = (1f - k.toFloat() / len).pow(1.6f) * bScale
                 val col = when (m) {
-                    22 -> RgbColor(30, 255, 75)
+                    22, 31 -> RgbColor(30, 235, 95)
                     24, 25, 26 -> RgbColor(255, 135, 0)
                     27 -> RgbColor(255, 0, 0)
-                    11 -> RgbColor(220, 40, 255)
+                    11 -> RgbColor(236, 72, 153)
                     else -> c1
                 }
                 setLed(head - k * dir, (col.r * f).toInt(), (col.g * f).toInt(), (col.b * f).toInt())

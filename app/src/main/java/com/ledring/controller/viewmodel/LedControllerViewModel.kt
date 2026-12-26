@@ -34,7 +34,8 @@ data class LedUiState(
     val isScanning: Boolean = false,
     val lastDeviceAddress: String = "",
     val showDeviceDialog: Boolean = false,
-    val selectedTab: Int = 0, // 0 = Steuerung, 1 = Feintuning, 2 = Start-Effekte
+    val selectedTab: Int = 0, // 0 = Steuerung, 1 = Anpassen, 2 = Start-Effekte
+    val controlSubMode: Int = 0, // Option C 3-way switcher: 0 = Legaler Modus, 1 = Dauerfarbe, 2 = Show-Effekte
     val fineTuningSubTab: Int = 0, // 0 = Effekt, 1 = LED-Maler, 2 = Favoriten, 3 = Timer
     val selectedCategory: EffectCategory = EffectCategory.ALL,
     val activeMode: String = "LEGAL", // LEGAL | OFF | M0..M31 | COLOR | CUSTOM_PIX
@@ -107,6 +108,7 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
     private var sleepTimerJob: Job? = null
     private var resetArmJob: Job? = null
     private var sequenceJob: Job? = null
+    private var lastNonZeroBgGlow: Int = prefs.bgGlow.takeIf { it > 0 } ?: 30
 
     init {
         appendLog(LogDirection.SYS, "App gestartet (100 % Offline · 32 Modi · 16 Start-Effekte)")
@@ -144,6 +146,7 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun selectTab(index: Int) { _uiState.update { it.copy(selectedTab = index) } }
+    fun selectControlSubMode(index: Int) { _uiState.update { it.copy(controlSubMode = index.coerceIn(0, 2)) } }
     fun selectFineTuningSubTab(index: Int) { _uiState.update { it.copy(fineTuningSubTab = index.coerceIn(0, 3)) } }
     fun selectCategory(cat: EffectCategory) { _uiState.update { it.copy(selectedCategory = cat) } }
 
@@ -191,7 +194,7 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
     fun disconnectDevice() { bluetoothManager.disconnect() }
 
     fun activateLegalMode() {
-        _uiState.update { it.copy(activeMode = "LEGAL", lastNonBootMode = "LEGAL") }
+        _uiState.update { it.copy(activeMode = "LEGAL", lastNonBootMode = "LEGAL", controlSubMode = 0) }
         sendImmediate("LEGAL")
     }
 
@@ -209,7 +212,7 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun selectShowEffect(command: String) {
-        _uiState.update { it.copy(activeMode = command, lastNonBootMode = command) }
+        _uiState.update { it.copy(activeMode = command, lastNonBootMode = command, controlSubMode = 2) }
         sendImmediate(command)
     }
 
@@ -244,6 +247,7 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
                 primaryColor = col,
                 activeMode = "COLOR",
                 lastNonBootMode = "COLOR",
+                controlSubMode = 1,
                 editingSecondaryColor = false,
                 generalBrightness = effectiveBrightness
             )
@@ -359,9 +363,17 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
 
     fun setBgGlow(bg: Int) {
         val clamped = bg.coerceIn(0, 80)
+        if (clamped > 0) lastNonZeroBgGlow = clamped
         prefs.bgGlow = clamped
         _uiState.update { it.copy(bgGlow = clamped) }
         sendThrottled("BG", "BG$clamped")
+    }
+
+    fun toggleBgGlowEnabled(enabled: Boolean) {
+        val next = if (enabled) lastNonZeroBgGlow.coerceIn(5, 80) else 0
+        prefs.bgGlow = next
+        _uiState.update { it.copy(bgGlow = next) }
+        sendImmediate("BG$next")
     }
 
     fun setAutoTime(sec: Int) {
@@ -475,9 +487,16 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
         prefs.bgGlow = preset.bgGlow
 
         _uiState.update { st ->
+            val targetSubMode = when {
+                preset.mode == "LEGAL" -> 0
+                preset.mode == "COLOR" -> 1
+                preset.mode.startsWith("M") -> 2
+                else -> st.controlSubMode
+            }
             st.copy(
                 activeMode = preset.mode,
                 lastNonBootMode = if (preset.mode != "OFF") preset.mode else st.lastNonBootMode,
+                controlSubMode = targetSubMode,
                 redBrightness = preset.redBrightness,
                 generalBrightness = preset.generalBrightness,
                 effectSpeed = preset.speed,
