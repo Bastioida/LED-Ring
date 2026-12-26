@@ -71,7 +71,7 @@ fun BluetoothDeviceDialog(
         containerColor = AppColors.HeaderBg,
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(20.dp),
         title = {
             Column {
                 Text(

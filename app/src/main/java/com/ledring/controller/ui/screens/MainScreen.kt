@@ -2,21 +2,23 @@ package com.ledring.controller.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,19 +44,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RotateLeft
+import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -77,11 +82,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -92,12 +94,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -109,13 +111,15 @@ import com.ledring.controller.model.LogDirection
 import com.ledring.controller.model.RgbColor
 import com.ledring.controller.ui.components.BluetoothDeviceDialog
 import com.ledring.controller.ui.components.ColorWheelPicker
+import com.ledring.controller.ui.components.LiveRingHero
 import com.ledring.controller.ui.components.PixelRingPainter
+import com.ledring.controller.ui.components.computeAmbientGlowColor
+import com.ledring.controller.ui.components.tactilePress
 import com.ledring.controller.ui.theme.AppColors
+import com.ledring.controller.ui.theme.MotionTokens
 import com.ledring.controller.viewmodel.LedControllerViewModel
 import com.ledring.controller.viewmodel.LedUiState
 import kotlin.math.roundToInt
-
-private val CardinalStopLabels = listOf("0", "II", "IV", "VI", "VIII", "X")
 
 @Composable
 fun MainScreen(
@@ -133,76 +137,53 @@ fun MainScreen(
             Column {
                 AppHeader(
                     connectionState = state.connectionState,
-                    onDeviceButtonClick = onRequestDevicePicker
+                    logCount = state.debugLogs.size,
+                    onDeviceButtonClick = onRequestDevicePicker,
+                    onOpenDebugLog = { viewModel.toggleDebugDrawer() }
                 )
-
-                val tabLabels = listOf("Steuerung", "Feintuning", "Start-Effekte")
-                TabRow(
-                    selectedTabIndex = state.selectedTab,
-                    containerColor = AppColors.HeaderBg,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    indicator = { tabPositions ->
-                        if (state.selectedTab < tabPositions.size) {
-                            TabRowDefaults.SecondaryIndicator(
-                                modifier = Modifier.tabIndicatorOffset(tabPositions[state.selectedTab]),
-                                height = 2.5.dp,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                    },
-                    divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
-                ) {
-                    tabLabels.forEachIndexed { idx, label ->
-                        Tab(
-                            selected = state.selectedTab == idx,
-                            onClick = { viewModel.selectTab(idx) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            text = {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (state.selectedTab == idx) MaterialTheme.colorScheme.onSurface else AppColors.TextDim,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
-                    }
-                }
 
                 AnimatedVisibility(
                     visible = !isConnected,
-                    enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-                    exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+                    enter = fadeIn(tween(MotionTokens.EnterMs, easing = MotionTokens.EaseOutStrong)) +
+                        expandVertically(tween(MotionTokens.EnterMs, easing = MotionTokens.EaseOutStrong)),
+                    exit = fadeOut(tween(MotionTokens.ExitMs)) +
+                        shrinkVertically(tween(MotionTokens.ExitMs))
                 ) {
                     Surface(
                         color = AppColors.DisconnectBannerBg,
                         border = BorderStroke(1.dp, AppColors.LegalRedBorder),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "HC-05 getrennt — Befehle werden nicht gesendet.",
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = "Nicht verbunden – bitte HC-05 koppeln",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
+                            val btnInteraction = remember { MutableInteractionSource() }
                             Button(
                                 onClick = onRequestDevicePicker,
-                                modifier = Modifier.heightIn(min = 48.dp),
+                                interactionSource = btnInteraction,
+                                modifier = Modifier
+                                    .heightIn(min = 40.dp)
+                                    .tactilePress(btnInteraction),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = AppColors.LegalRedDeep,
-                                    contentColor = MaterialTheme.colorScheme.onSecondary
+                                    containerColor = AppColors.LegalRed,
+                                    contentColor = AppColors.LegalOnFill
                                 ),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                             ) {
                                 Text("Verbinden", style = MaterialTheme.typography.labelLarge)
                             }
@@ -212,17 +193,20 @@ fun MainScreen(
             }
         },
         bottomBar = {
-            DebugLogDrawer(
-                state = state,
-                onToggle = { viewModel.toggleDebugDrawer() },
-                onClear = { viewModel.clearDebugLogs() }
+            FloatingBottomNavBar(
+                selectedTab = state.selectedTab,
+                onSelectTab = { viewModel.selectTab(it) }
             )
         }
     ) { innerPadding ->
         AnimatedContent(
             targetState = state.selectedTab,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-            label = "TabContentTransition",
+            transitionSpec = {
+                (fadeIn(tween(MotionTokens.EnterMs, easing = MotionTokens.EaseOutStrong)) +
+                    scaleIn(initialScale = 0.985f, animationSpec = tween(MotionTokens.EnterMs, easing = MotionTokens.EaseOutStrong))) togetherWith
+                    fadeOut(tween(MotionTokens.ExitMs))
+            },
+            label = "MainTabTransition",
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -251,86 +235,226 @@ fun MainScreen(
             onDismiss = { viewModel.closeDeviceDialog() }
         )
     }
+
+    if (state.isDebugOpen) {
+        DebugLogModal(
+            state = state,
+            onClear = { viewModel.clearDebugLogs() },
+            onDismiss = { viewModel.toggleDebugDrawer() }
+        )
+    }
 }
 
 @Composable
 private fun AppHeader(
     connectionState: ConnectionState,
-    onDeviceButtonClick: () -> Unit
+    logCount: Int,
+    onDeviceButtonClick: () -> Unit,
+    onOpenDebugLog: () -> Unit
 ) {
-    val (dotColor, statusText) = when (connectionState) {
-        is ConnectionState.Connected -> AppColors.ConnectedGreen to "Verbunden mit ${connectionState.deviceName}"
-        is ConnectionState.Connecting -> MaterialTheme.colorScheme.primary to "Verbinde mit ${connectionState.deviceName}…"
-        is ConnectionState.Error -> MaterialTheme.colorScheme.secondary to "Getrennt (${connectionState.message})"
-        ConnectionState.Disconnected -> MaterialTheme.colorScheme.secondary to "Getrennt"
+    val isConnected = connectionState is ConnectionState.Connected
+    val targetDotColor = when (connectionState) {
+        is ConnectionState.Connected -> AppColors.ConnectedGreen
+        is ConnectionState.Connecting -> AppColors.Ochre
+        is ConnectionState.Error -> AppColors.LegalRedBright
+        ConnectionState.Disconnected -> AppColors.TextDim
+    }
+    val dotColor by animateColorAsState(
+        targetValue = targetDotColor,
+        animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+        label = "HeaderStatusDot"
+    )
+    val statusText = when (connectionState) {
+        is ConnectionState.Connected -> connectionState.deviceName
+        is ConnectionState.Connecting -> "Verbinde…"
+        is ConnectionState.Error -> "Getrennt"
+        ConnectionState.Disconnected -> "Getrennt"
     }
 
     Surface(
         color = AppColors.HeaderBg,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .displayCutoutPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "LED Ring Controller",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "LED Ring Controller",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = AppColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isConnected) AppColors.ConnectedGreen else AppColors.TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val logInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        onClick = onOpenDebugLog,
+                        interactionSource = logInteraction,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .tactilePress(logInteraction),
+                        color = AppColors.Surface,
+                        border = BorderStroke(1.dp, AppColors.Border),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Terminal,
+                                contentDescription = "Debug-Log ($logCount)",
+                                tint = AppColors.TextMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    val btInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        onClick = onDeviceButtonClick,
+                        interactionSource = btInteraction,
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .tactilePress(btInteraction),
+                        color = if (isConnected) AppColors.ConnectedBg else AppColors.Surface2,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isConnected) AppColors.ConnectedBorder else AppColors.BorderStrong
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bluetooth,
+                                contentDescription = null,
+                                tint = if (isConnected) AppColors.ConnectedGreen else AppColors.Ochre,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (isConnected) "Verbunden" else "Gerät",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isConnected) AppColors.ConnectedGreen else AppColors.TextPrimary
+                            )
+                        }
+                    }
                 }
             }
+            HorizontalDivider(color = AppColors.Border)
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.width(8.dp))
+@Composable
+private fun FloatingBottomNavBar(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit
+) {
+    val items = listOf(
+        Triple(0, "Steuerung", Icons.Rounded.LightMode),
+        Triple(1, "Anpassen", Icons.Rounded.Tune),
+        Triple(2, "Start-Effekte", Icons.Rounded.Bolt)
+    )
 
-            OutlinedButton(
-                onClick = onDeviceButtonClick,
-                modifier = Modifier.heightIn(min = 48.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                border = BorderStroke(1.dp, AppColors.OchreBorder),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Bluetooth,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+    Surface(
+        color = AppColors.HeaderBg,
+        border = BorderStroke(1.dp, AppColors.Border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { (idx, label, icon) ->
+                val selected = selectedTab == idx
+                val interaction = remember { MutableInteractionSource() }
+                val bg by animateColorAsState(
+                    targetValue = if (selected) AppColors.Surface2 else Color.Transparent,
+                    animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+                    label = "NavBg_$idx"
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = "Gerät wählen", style = MaterialTheme.typography.labelLarge)
+                val borderCol by animateColorAsState(
+                    targetValue = if (selected) AppColors.BorderStrong else Color.Transparent,
+                    animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+                    label = "NavBorder_$idx"
+                )
+                val contentCol by animateColorAsState(
+                    targetValue = if (selected) AppColors.Ochre else AppColors.TextDim,
+                    animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+                    label = "NavContent_$idx"
+                )
+
+                Surface(
+                    onClick = { onSelectTab(idx) },
+                    interactionSource = interaction,
+                    color = bg,
+                    border = BorderStroke(1.dp, borderCol),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                        .tactilePress(interaction)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = contentCol,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) AppColors.TextPrimary else AppColors.TextDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ControlAndEffectsTab(
     state: LedUiState,
@@ -340,104 +464,150 @@ private fun ControlAndEffectsTab(
     val haptics = LocalHapticFeedback.current
     val isLegalActive = state.activeMode == "LEGAL"
     val isOffActive = state.activeMode == "OFF"
+    val isSolidActive = state.activeMode == "COLOR"
+    val primaryName = LedCatalog.colorDisplayName(state.primaryColor)
+    val editCol = state.activeEditColor
+
     val filteredEffects = remember(state.selectedCategory) {
-        if (state.selectedCategory == EffectCategory.ALL) LedCatalog.showEffects
-        else LedCatalog.showEffects.filter { it.category == state.selectedCategory }
+        if (state.selectedCategory == EffectCategory.ALL) {
+            LedCatalog.showEffects
+        } else {
+            LedCatalog.showEffects.filter { it.category == state.selectedCategory }
+        }
     }
+
+    val ambientGlow by animateColorAsState(
+        targetValue = computeAmbientGlowColor(state),
+        animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+        label = "ControlHeroGlow"
+    )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // HERO: LEGALER MODUS – DAUER-ROT
+        // 1. LIVE 24-LED RING COCKPIT & LEGALER MODUS HERO
         Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
+            color = AppColors.Surface,
             border = BorderStroke(
                 width = if (isLegalActive) 1.5.dp else 1.dp,
-                color = if (isLegalActive) AppColors.LegalRedBright else AppColors.LegalRedBorder
+                color = if (isLegalActive) AppColors.LegalRedBright.copy(alpha = 0.85f) else AppColors.Border
             ),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(22.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Button(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        viewModel.activateLegalMode()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 84.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AppColors.LegalRedDeep,
-                        contentColor = MaterialTheme.colorScheme.onSecondary
-                    ),
-                    border = BorderStroke(1.5.dp, AppColors.LegalRedBright),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(vertical = 16.dp, horizontal = 16.dp)
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "LEGALER MODUS – ROT",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onSecondary
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                ambientGlow.copy(alpha = if (isOffActive) 0.0f else 0.14f),
+                                Color.Transparent
                             )
-                            Surface(
-                                color = if (isLegalActive) AppColors.LegalRed else AppColors.LegalRedBadgeIdle,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isLegalActive) AppColors.LegalOnFill else AppColors.LegalRedBorder
-                                ),
-                                shape = RoundedCornerShape(99.dp)
-                            ) {
-                                Text(
-                                    text = if (isLegalActive) "AKTIV" else "BEREIT",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isLegalActive) AppColors.LegalOnFill else AppColors.LegalRedText,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = "Alle 24 LEDs sofort auf reines Dauer-Rot (LEGAL)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
+                    )
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                LiveRingHero(state = state, ringSize = 186.dp)
+
+                // Haupt-Steuerung: Legaler Modus (Rot) & Alles Aus
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val legalInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.activateLegalMode()
+                        },
+                        interactionSource = legalInteraction,
+                        modifier = Modifier
+                            .weight(1.45f)
+                            .heightIn(min = 54.dp)
+                            .tactilePress(legalInteraction),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isLegalActive) AppColors.LegalRed else AppColors.LegalRedDeep,
+                            contentColor = AppColors.LegalOnFill
+                        ),
+                        border = BorderStroke(
+                            1.5.dp,
+                            if (isLegalActive) AppColors.LegalRedBright else AppColors.LegalRedBorder
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "LEGALER MODUS",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = AppColors.LegalOnFill,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (isLegalActive) "Aktiv · Dauer-Rot" else "Dauer-Rot",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AppColors.LegalRedText.copy(alpha = 0.9f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    val offInteraction = remember { MutableInteractionSource() }
+                    OutlinedButton(
+                        onClick = { viewModel.turnAllOff() },
+                        interactionSource = offInteraction,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 54.dp)
+                            .tactilePress(offInteraction),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (isOffActive) AppColors.Surface3 else AppColors.Surface2,
+                            contentColor = if (isOffActive) AppColors.Ochre else AppColors.TextPrimary
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isOffActive) AppColors.Ochre else AppColors.BorderStrong
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Alles Aus", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
                 }
 
-                val redPct = ((state.redBrightness / 255f) * 100f).roundToInt()
-                val activeStop = (((state.redBrightness - 10) / 245f) * 10f).roundToInt().coerceIn(0, 10)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Rot-Helligkeit direkt im Hero steuerbar
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val redPct = ((state.redBrightness / 255f) * 100f).roundToInt()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "Rot-Helligkeit (Legaler Modus)",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = AppColors.TextMuted
                         )
                         Text(
-                            text = "$redPct % · ${state.redBrightness}",
+                            text = "$redPct %",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = AppColors.LegalRedBright
                         )
                     }
                     Slider(
@@ -446,186 +616,114 @@ private fun ControlAndEffectsTab(
                         valueRange = 10f..255f,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp),
+                            .heightIn(min = 44.dp),
                         colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.secondary,
-                            activeTrackColor = MaterialTheme.colorScheme.secondary,
+                            thumbColor = AppColors.LegalRedBright,
+                            activeTrackColor = AppColors.LegalRed,
                             inactiveTrackColor = AppColors.SliderTrackInactive
                         )
                     )
+
+                    val presets = listOf("25 %" to 64, "50 %" to 128, "75 %" to 191, "100 %" to 255)
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics { contentDescription = "Kalibrierte Helligkeitsstufe $activeStop von 10" },
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        for (idx in 0..10) {
-                            val isPeak = idx == activeStop
-                            val isLit = idx < activeStop
-                            Box(
+                        presets.forEach { (label, rbVal) ->
+                            val selected = state.redBrightness == rbVal
+                            val pInteraction = remember { MutableInteractionSource() }
+                            Surface(
+                                onClick = { viewModel.setRedBrightness(rbVal, immediate = true) },
+                                interactionSource = pInteraction,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(
-                                        when {
-                                            isPeak -> MaterialTheme.colorScheme.secondary
-                                            isLit -> AppColors.StopLitBg
-                                            else -> AppColors.StopIdleBg
-                                        }
+                                    .heightIn(min = 42.dp)
+                                    .tactilePress(pInteraction),
+                                color = if (selected) AppColors.LegalRed else AppColors.Surface2,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) AppColors.LegalRedBright else AppColors.Border
+                                ),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) AppColors.LegalOnFill else AppColors.TextMuted
                                     )
-                                    .border(
-                                        1.dp,
-                                        when {
-                                            isPeak -> AppColors.LegalRedBright
-                                            isLit -> AppColors.LegalRedBorder
-                                            else -> AppColors.StopIdleBorder
-                                        },
-                                        RoundedCornerShape(2.dp)
-                                    )
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        CardinalStopLabels.forEach { stop ->
-                            Text(text = stop, style = MaterialTheme.typography.labelSmall, color = AppColors.TextDim)
-                        }
-                    }
-                }
-
-                val presets = listOf("25 %" to 64, "50 %" to 128, "75 %" to 191, "100 % MAX" to 255)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    presets.forEach { (label, rbVal) ->
-                        val selected = state.redBrightness == rbVal
-                        Surface(
-                            onClick = { viewModel.setRedBrightness(rbVal, immediate = true) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                            color = if (selected) MaterialTheme.colorScheme.secondary else AppColors.PresetIdleBg,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) AppColors.LegalRedBright else AppColors.PresetIdleBorder
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSecondaryContainer,
-                                    maxLines = 1
-                                )
+                                }
                             }
                         }
                     }
                 }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                OutlinedButton(
-                    onClick = { viewModel.turnAllOff() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isOffActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (isOffActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    border = BorderStroke(1.dp, if (isOffActive) MaterialTheme.colorScheme.primary else AppColors.OchreBorder),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(vertical = 12.dp)
-                ) {
-                    Icon(imageVector = Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Alles Aus (OFF)", style = MaterialTheme.typography.titleSmall)
-                }
             }
         }
 
-        // SEKTION 2: EINFARBIGES LICHT (DAUERFARBE – DIREKT AM RING ÜBERNEHMEN)
-        val isSolidActive = state.activeMode == "COLOR"
-        val primaryName = LedCatalog.colorDisplayName(state.primaryColor)
-        val editCol = state.activeEditColor
+        // 2. EIGENE DAUERFARBE (ALLE 24 LEDS – MIT LEUCHTENDEN FARB-ORBS & LIVE-SCHALTER)
+        val solidBorder by animateColorAsState(
+            targetValue = if (isSolidActive) state.primaryColor.composeColor.copy(alpha = 0.85f) else AppColors.Border,
+            animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+            label = "SolidCardBorder"
+        )
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(
-                width = if (isSolidActive) 1.5.dp else 1.dp,
-                color = if (isSolidActive) state.primaryColor.composeColor.copy(alpha = 0.85f) else MaterialTheme.colorScheme.outlineVariant
-            ),
-            shape = RoundedCornerShape(12.dp),
+            color = AppColors.Surface,
+            border = BorderStroke(if (isSolidActive) 1.5.dp else 1.dp, solidBorder),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Kopfzeile mit Live-Farbvorschau & Status
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(state.primaryColor.composeColor)
-                                .border(1.5.dp, AppColors.SwatchRing, CircleShape)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Eigene Dauerfarbe",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AppColors.TextPrimary
                         )
-                        Column {
-                            Text(
-                                text = "Eigene Dauerfarbe",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Nur eine Wunschfarbe auf allen 24 LEDs",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AppColors.TextDim
-                            )
-                        }
+                        Text(
+                            text = "Alle 24 LEDs in genau deiner Wunschfarbe",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppColors.TextDim
+                        )
                     }
                     Surface(
                         color = if (isSolidActive) AppColors.ConnectedBg else AppColors.Surface2,
                         border = BorderStroke(
                             1.dp,
-                            if (isSolidActive) AppColors.ConnectedBorder else MaterialTheme.colorScheme.outlineVariant
+                            if (isSolidActive) AppColors.ConnectedBorder else AppColors.Border
                         ),
                         shape = RoundedCornerShape(99.dp)
                     ) {
                         Text(
-                            text = if (isSolidActive) "AKTIV" else "AUS",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = if (isSolidActive) "AKTIV" else "BEREIT",
+                            style = MaterialTheme.typography.labelSmall,
                             color = if (isSolidActive) AppColors.ConnectedGreen else AppColors.TextDim,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
 
-                // Schalter: Direkt am Ring übernehmen (Live-Schalter!)
+                // Live-Schalter: Sofort am Ring übernehmen
                 Surface(
                     color = AppColors.Surface2,
                     border = BorderStroke(
                         1.dp,
-                        if (state.solidColorLiveEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+                        if (state.solidColorLiveEnabled) AppColors.OchreBorder else AppColors.Border
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -633,13 +731,13 @@ private fun ControlAndEffectsTab(
                             Text(
                                 text = "Direkt am Ring übernehmen",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = AppColors.TextPrimary
                             )
                             Text(
                                 text = if (state.solidColorLiveEnabled) {
-                                    "An: Jede gewählte Farbe leuchtet sofort auf allen 24 LEDs"
+                                    "Ein Tipp färbt sofort alle 24 LEDs live ein"
                                 } else {
-                                    "Aus: Farben werden nur für Show-Effekte vorbereitet"
+                                    "Aus: Farbe nur für Show-Effekte vorbereiten"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AppColors.TextDim
@@ -649,8 +747,8 @@ private fun ControlAndEffectsTab(
                             checked = state.solidColorLiveEnabled,
                             onCheckedChange = { viewModel.setSolidColorLiveEnabled(it) },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                checkedThumbColor = AppColors.OchreOnFill,
+                                checkedTrackColor = AppColors.Ochre,
                                 uncheckedThumbColor = AppColors.TextMuted,
                                 uncheckedTrackColor = AppColors.Surface3
                             )
@@ -658,31 +756,31 @@ private fun ControlAndEffectsTab(
                     }
                 }
 
-                // Großer Haupt-Button: Jetzt genau diese Farbe am Ring anzeigen!
+                // Großer Aktivierungs-Button in der gewählten Farbe
+                val applyInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.activateSolidColor(state.primaryColor)
                     },
+                    interactionSource = applyInteraction,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 52.dp),
+                        .heightIn(min = 52.dp)
+                        .tactilePress(applyInteraction),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSolidActive) AppColors.Surface3 else MaterialTheme.colorScheme.primary,
-                        contentColor = if (isSolidActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
+                        containerColor = if (isSolidActive) AppColors.Surface3 else AppColors.Ochre,
+                        contentColor = if (isSolidActive) AppColors.TextPrimary else AppColors.OchreOnFill
                     ),
-                    border = BorderStroke(
-                        1.5.dp,
-                        state.primaryColor.composeColor.copy(alpha = 0.9f)
-                    ),
-                    shape = RoundedCornerShape(10.dp)
+                    border = BorderStroke(1.5.dp, state.primaryColor.composeColor.copy(alpha = 0.9f)),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(14.dp)
                             .clip(CircleShape)
                             .background(state.primaryColor.composeColor)
-                            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
@@ -697,42 +795,58 @@ private fun ControlAndEffectsTab(
                     )
                 }
 
-                // 9 Schnellfarben im übersichtlichen 3×3 Raster
+                // 9 Leuchtende Farb-Orbs (3×3 Raster – minimalistisch & extrem angenehm antippbar)
                 LedCatalog.quickColors.chunked(3).forEach { rowColors ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         rowColors.forEach { qc ->
                             val active = editCol.r == qc.r && editCol.g == qc.g && editCol.b == qc.b
+                            val orbInteraction = remember { MutableInteractionSource() }
                             Surface(
                                 onClick = { viewModel.setTargetColor(qc.r, qc.g, qc.b, immediate = true) },
+                                interactionSource = orbInteraction,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 48.dp),
+                                    .heightIn(min = 68.dp)
+                                    .tactilePress(orbInteraction, pressedScale = 0.95f),
                                 color = if (active) AppColors.Surface3 else AppColors.Surface2,
                                 border = BorderStroke(
                                     if (active) 1.5.dp else 1.dp,
-                                    if (active) qc.composeColor else MaterialTheme.colorScheme.outlineVariant
+                                    if (active) qc.composeColor else AppColors.Border
                                 ),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = RoundedCornerShape(14.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(15.dp)
+                                            .size(28.dp)
                                             .clip(CircleShape)
-                                            .background(qc.composeColor)
-                                            .border(1.dp, AppColors.SwatchRing, CircleShape)
+                                            .background(
+                                                Brush.radialGradient(
+                                                    colors = listOf(
+                                                        Color.White.copy(alpha = 0.35f),
+                                                        qc.composeColor
+                                                    )
+                                                )
+                                            )
+                                            .border(
+                                                width = if (active) 2.dp else 1.dp,
+                                                color = if (active) Color.White else AppColors.SwatchRing,
+                                                shape = CircleShape
+                                            )
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = qc.name,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) AppColors.TextPrimary else AppColors.TextMuted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -742,10 +856,10 @@ private fun ControlAndEffectsTab(
                     }
                 }
 
-                // Farbrad + RGB-Feinwahl + optionaler Umschalter für 2. Effekt-Farbe
+                // Farbrad & RGB-Feinwahl + optionaler Umschalter für 2. Effekt-Farbe
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SegmentedToggleChip(
@@ -760,18 +874,22 @@ private fun ControlAndEffectsTab(
                         onClick = { viewModel.setEditingSecondaryColor(true) },
                         modifier = Modifier.weight(1f)
                     )
+                    val swapInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = { viewModel.swapPrimarySecondaryColors() },
-                        modifier = Modifier.size(48.dp),
+                        interactionSource = swapInteraction,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .tactilePress(swapInteraction),
                         color = AppColors.Surface2,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shape = RoundedCornerShape(8.dp)
+                        border = BorderStroke(1.dp, AppColors.Border),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.SwapHoriz,
                                 contentDescription = "Farben tauschen",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                tint = AppColors.OchreInk
                             )
                         }
                     }
@@ -779,40 +897,39 @@ private fun ControlAndEffectsTab(
 
                 Surface(
                     color = AppColors.Surface2,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, AppColors.Border),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         ColorWheelPicker(
                             selectedR = editCol.r,
                             selectedG = editCol.g,
                             selectedB = editCol.b,
-                            size = 104.dp,
+                            size = 108.dp,
                             onColorSelected = { r, g, b -> viewModel.setTargetColor(r, g, b, immediate = false) }
                         )
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            RgbSliderRow("R", editCol.r, AppColors.ChannelRed, MaterialTheme.colorScheme.secondary) {
+                            RgbSliderRow("R", editCol.r, AppColors.ChannelRed, AppColors.ChannelRed) {
                                 viewModel.setTargetColor(it, editCol.g, editCol.b, immediate = false)
                             }
-                            RgbSliderRow("G", editCol.g, AppColors.ChannelGreen, MaterialTheme.colorScheme.primary) {
+                            RgbSliderRow("G", editCol.g, AppColors.ChannelGreen, AppColors.ChannelGreen) {
                                 viewModel.setTargetColor(editCol.r, it, editCol.b, immediate = false)
                             }
-                            RgbSliderRow("B", editCol.b, AppColors.ChannelBlue, MaterialTheme.colorScheme.primary) {
+                            RgbSliderRow("B", editCol.b, AppColors.ChannelBlue, AppColors.ChannelBlue) {
                                 viewModel.setTargetColor(editCol.r, editCol.g, it, immediate = false)
                             }
                         }
                     }
                 }
 
-                // Helligkeit direkt hier griffbereit für Dauerfarbe & Show-Effekte
                 val genPct = ((state.generalBrightness / 255f) * 100f).roundToInt()
                 LabeledOchreSlider(
                     label = "Helligkeit (Farben & Show-Effekte)",
@@ -824,12 +941,34 @@ private fun ControlAndEffectsTab(
             }
         }
 
-        // SEKTION 3: 32 SHOW- & LICHTEFFEKTE MIT KATEGORIE-FILTER
-        HairlineSection(
-            title = "Show- & Lichteffekte",
-            badge = "${filteredEffects.size} von ${LedCatalog.showEffects.size} Modi"
+        // 3. SHOW- & LICHTEFFEKTE (32 MODI MIT KATEGORIE-AKZENTEN)
+        Surface(
+            color = AppColors.Surface,
+            border = BorderStroke(1.dp, AppColors.Border),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Show- & Lichteffekte",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AppColors.TextPrimary
+                    )
+                    Text(
+                        text = "${filteredEffects.size} Modi",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppColors.TextDim
+                    )
+                }
+
                 LabeledOchreSlider(
                     label = "Effekt-Geschwindigkeit",
                     valueText = "${state.effectSpeed} %",
@@ -842,28 +981,41 @@ private fun ControlAndEffectsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     EffectCategory.entries.forEach { cat ->
                         val active = state.selectedCategory == cat
+                        val catInteraction = remember { MutableInteractionSource() }
                         Surface(
                             onClick = { viewModel.selectCategory(cat) },
-                            modifier = Modifier.heightIn(min = 44.dp),
-                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            interactionSource = catInteraction,
+                            modifier = Modifier
+                                .heightIn(min = 42.dp)
+                                .tactilePress(catInteraction),
+                            color = if (active) AppColors.OchreSurface else AppColors.Surface2,
                             border = BorderStroke(
                                 1.dp,
-                                if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                if (active) AppColors.Ochre else AppColors.Border
                             ),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.padding(horizontal = 12.dp)
                             ) {
+                                if (cat != EffectCategory.ALL) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(categoryAccentColor(cat))
+                                    )
+                                }
                                 Text(
                                     text = cat.label,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (active) AppColors.OchreInk else AppColors.TextMuted
                                 )
                             }
                         }
@@ -879,41 +1031,49 @@ private fun ControlAndEffectsTab(
                         ) {
                             pair.forEach { effect ->
                                 val active = state.activeMode == effect.command
+                                val accent = categoryAccentColor(effect.category)
+                                val tileInteraction = remember { MutableInteractionSource() }
+                                val tileBg by animateColorAsState(
+                                    targetValue = if (active) AppColors.Surface3 else AppColors.Surface2,
+                                    animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+                                    label = "EffectBg_${effect.command}"
+                                )
+                                val tileBorder by animateColorAsState(
+                                    targetValue = if (active) accent else AppColors.Border,
+                                    animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+                                    label = "EffectBorder_${effect.command}"
+                                )
+
                                 Surface(
                                     onClick = { viewModel.selectShowEffect(effect.command) },
+                                    interactionSource = tileInteraction,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .heightIn(min = 54.dp),
-                                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                    ),
-                                    shape = RoundedCornerShape(10.dp)
+                                        .heightIn(min = 60.dp)
+                                        .tactilePress(tileInteraction),
+                                    color = tileBg,
+                                    border = BorderStroke(if (active) 1.5.dp else 1.dp, tileBorder),
+                                    shape = RoundedCornerShape(14.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (active) 9.dp else 7.dp)
+                                                .clip(CircleShape)
+                                                .background(if (active) accent else accent.copy(alpha = 0.55f))
+                                        )
                                         Text(
                                             text = effect.name,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f)
+                                            color = if (active) AppColors.TextPrimary else AppColors.TextPrimary.copy(alpha = 0.88f),
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Surface(
-                                            color = if (active) MaterialTheme.colorScheme.primary else AppColors.OchreCodeBg,
-                                            shape = RoundedCornerShape(4.dp)
-                                        ) {
-                                            Text(
-                                                text = effect.command,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
                                     }
                                 }
                             }
@@ -923,7 +1083,17 @@ private fun ControlAndEffectsTab(
                 }
             }
         }
+        Spacer(modifier = Modifier.height(6.dp))
     }
+}
+
+private fun categoryAccentColor(category: EffectCategory): Color = when (category) {
+    EffectCategory.ORBIT -> AppColors.CatOrbit
+    EffectCategory.GLOW -> AppColors.CatGlow
+    EffectCategory.COLOR -> AppColors.CatColor
+    EffectCategory.SIGNAL -> AppColors.CatSignal
+    EffectCategory.SHOW -> AppColors.CatShow
+    EffectCategory.ALL -> AppColors.Ochre
 }
 
 @Composable
@@ -943,57 +1113,84 @@ private fun FineTuningTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Übersichtliche 4er Unter-Navigation – immer nur 1 klarer Bereich auf dem Bildschirm
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        // 4er Unter-Navigation in sauberer Obsidian-Pill-Leiste
+        Surface(
+            color = AppColors.Surface,
+            border = BorderStroke(1.dp, AppColors.Border),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            subTabs.forEach { (idx, label, icon) ->
-                val active = state.fineTuningSubTab == idx
-                Surface(
-                    onClick = { viewModel.selectFineTuningSubTab(idx) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 50.dp),
-                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        if (active) 1.5.dp else 1.dp,
-                        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                subTabs.forEach { (idx, label, icon) ->
+                    val active = state.fineTuningSubTab == idx
+                    val interaction = remember { MutableInteractionSource() }
+                    val bg by animateColorAsState(
+                        targetValue = if (active) AppColors.Surface3 else Color.Transparent,
+                        animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+                        label = "SubTabBg_$idx"
+                    )
+                    Surface(
+                        onClick = { viewModel.selectFineTuningSubTab(idx) },
+                        interactionSource = interaction,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 50.dp)
+                            .tactilePress(interaction),
+                        color = bg,
+                        border = BorderStroke(
+                            1.dp,
+                            if (active) AppColors.BorderStrong else Color.Transparent
+                        ),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = if (active) MaterialTheme.colorScheme.primary else AppColors.TextDim,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) MaterialTheme.colorScheme.onSurface else AppColors.TextDim,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column(
+                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (active) AppColors.Ochre else AppColors.TextDim,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) AppColors.TextPrimary else AppColors.TextDim,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
         }
 
-        when (state.fineTuningSubTab) {
-            0 -> FineTuningEffectPanel(state = state, viewModel = viewModel)
-            1 -> FineTuningPainterPanel(state = state, viewModel = viewModel)
-            2 -> FineTuningFavoritesPanel(state = state, viewModel = viewModel)
-            else -> FineTuningTimerResetPanel(state = state, viewModel = viewModel)
+        AnimatedContent(
+            targetState = state.fineTuningSubTab,
+            transitionSpec = {
+                fadeIn(tween(MotionTokens.EnterMs, easing = MotionTokens.EaseOutStrong)) togetherWith
+                    fadeOut(tween(MotionTokens.ExitMs))
+            },
+            label = "FineSubTabTransition"
+        ) { sub ->
+            when (sub) {
+                0 -> FineTuningEffectPanel(state = state, viewModel = viewModel)
+                1 -> FineTuningPainterPanel(state = state, viewModel = viewModel)
+                2 -> FineTuningFavoritesPanel(state = state, viewModel = viewModel)
+                else -> FineTuningTimerResetPanel(state = state, viewModel = viewModel)
+            }
         }
+        Spacer(modifier = Modifier.height(6.dp))
     }
 }
 
@@ -1006,32 +1203,41 @@ private fun FineTuningEffectPanel(
         // Klares Kontext-Banner: Welcher Modus läuft gerade?
         Surface(
             color = AppColors.Surface2,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, AppColors.Border),
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Palette,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(AppColors.OchreSurface)
+                        .border(1.dp, AppColors.OchreBorder, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        tint = AppColors.Ochre,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Aktiver Modus: ${state.getActiveModeDisplayName()}",
+                        text = "Aktiv: ${state.getActiveModeDisplayName()}",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = AppColors.TextPrimary
                     )
                     Text(
                         text = if (state.activeMode == "COLOR" || state.activeMode == "LEGAL" || state.activeMode == "OFF") {
-                            "Tipp: Wähle im Tab „Steuerung“ einen Show-Effekt, um Bewegung & Schweif live zu sehen."
+                            "Wähle unter „Steuerung“ einen Show-Effekt, um Bewegung & Schweif live zu sehen."
                         } else {
-                            "Alle Änderungen hier werden sofort live an deinen LED-Ring gesendet."
+                            "Alle Regler hier wirken sofort live am LED-Ring."
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = AppColors.TextDim
@@ -1042,32 +1248,34 @@ private fun FineTuningEffectPanel(
 
         // Karte 1: Bewegung & Ausrichtung
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shape = RoundedCornerShape(12.dp),
+            color = AppColors.Surface,
+            border = BorderStroke(1.dp, AppColors.Border),
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     text = "Bewegung & Ausrichtung",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = AppColors.TextPrimary
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Drehrichtung", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Drehrichtung", style = MaterialTheme.typography.labelLarge, color = AppColors.TextMuted)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SegmentedToggleChip(
-                            label = "↻ Vorwärts",
+                            label = "Vorwärts",
+                            icon = Icons.Rounded.RotateRight,
                             active = state.direction == 0,
                             onClick = { viewModel.setDirection(0) },
                             modifier = Modifier.weight(1f)
                         )
                         SegmentedToggleChip(
-                            label = "↺ Rückwärts",
+                            label = "Rückwärts",
+                            icon = Icons.Rounded.RotateLeft,
                             active = state.direction == 1,
                             onClick = { viewModel.setDirection(1) },
                             modifier = Modifier.weight(1f)
@@ -1076,7 +1284,7 @@ private fun FineTuningEffectPanel(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Ring-Aufteilung", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Ring-Aufteilung", style = MaterialTheme.typography.labelLarge, color = AppColors.TextMuted)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SegmentedToggleChip(
                             label = "Ganzer Ring (360°)",
@@ -1104,21 +1312,21 @@ private fun FineTuningEffectPanel(
             }
         }
 
-        // Karte 2: Optik & Tempo
+        // Karte 2: Optik & Geschwindigkeit
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shape = RoundedCornerShape(12.dp),
+            color = AppColors.Surface,
+            border = BorderStroke(1.dp, AppColors.Border),
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = "Optik & Geschwindigkeit",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = AppColors.TextPrimary
                 )
 
                 val genPct = ((state.generalBrightness / 255f) * 100f).roundToInt()
@@ -1140,7 +1348,7 @@ private fun FineTuningEffectPanel(
                     onValueChange = { viewModel.setEffectSpeed(it.roundToInt()) }
                 )
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(color = AppColors.Border)
 
                 DescribedSlider(
                     label = "Punkt-Breite",
@@ -1180,17 +1388,20 @@ private fun FineTuningEffectPanel(
             }
         }
 
+        val resetInteraction = remember { MutableInteractionSource() }
         OutlinedButton(
             onClick = { viewModel.resetLookDefaults() },
+            interactionSource = resetInteraction,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp),
+                .heightIn(min = 48.dp)
+                .tactilePress(resetInteraction),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                containerColor = AppColors.Surface,
+                contentColor = AppColors.TextMuted
             ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shape = RoundedCornerShape(10.dp)
+            border = BorderStroke(1.dp, AppColors.Border),
+            shape = RoundedCornerShape(14.dp)
         ) {
             Icon(imageVector = Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
@@ -1205,31 +1416,30 @@ private fun FineTuningPainterPanel(
     viewModel: LedControllerViewModel
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = RoundedCornerShape(12.dp),
+        color = AppColors.Surface,
+        border = BorderStroke(1.dp, AppColors.Border),
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "Einzel-LED-Maler",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = AppColors.TextPrimary
                 )
                 Text(
-                    text = "Wähle eine Pinsel-Farbe und tippe einzelne LEDs im Ring an – jede Änderung erscheint sofort am Ring.",
+                    text = "Wähle eine Pinsel-Farbe und tippe oder wische über einzelne LEDs im Ring.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AppColors.TextDim
                 )
             }
 
-            // Pinsel-Palette direkt im Maler (kein Tab-Wechsel mehr nötig!)
-            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1238,22 +1448,25 @@ private fun FineTuningPainterPanel(
                     Text(
                         text = if (state.painterEraserMode) "Werkzeug: Radierer (LED aus)" else "Pinsel: ${LedCatalog.colorDisplayName(state.painterBrushColor)}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = AppColors.TextPrimary
                     )
+                    val eraserInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = { viewModel.setPainterEraserMode(!state.painterEraserMode) },
-                        color = if (state.painterEraserMode) MaterialTheme.colorScheme.secondaryContainer else AppColors.Surface2,
+                        interactionSource = eraserInteraction,
+                        modifier = Modifier.tactilePress(eraserInteraction),
+                        color = if (state.painterEraserMode) AppColors.LegalRedSurface else AppColors.Surface2,
                         border = BorderStroke(
                             1.dp,
-                            if (state.painterEraserMode) AppColors.LegalRedBright else MaterialTheme.colorScheme.outlineVariant
+                            if (state.painterEraserMode) AppColors.LegalRedBright else AppColors.Border
                         ),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
                             text = if (state.painterEraserMode) "Radierer AN" else "Radierer",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (state.painterEraserMode) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            color = if (state.painterEraserMode) AppColors.LegalRedText else AppColors.TextMuted,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
                     }
                 }
@@ -1262,14 +1475,14 @@ private fun FineTuningPainterPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     val brushColors = listOf(RgbColor(255, 0, 0)) + LedCatalog.quickColors.map { RgbColor(it.r, it.g, it.b) }
                     brushColors.forEach { col ->
                         val selected = !state.painterEraserMode && state.painterBrushColor == col
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(col.composeColor)
                                 .border(
@@ -1277,10 +1490,7 @@ private fun FineTuningPainterPanel(
                                     color = if (selected) Color.White else AppColors.SwatchRing,
                                     shape = CircleShape
                                 )
-                                .selectable(
-                                    selected = selected,
-                                    onClick = { viewModel.setPainterBrushColor(col) }
-                                )
+                                .clickable { viewModel.setPainterBrushColor(col) }
                         )
                     }
                 }
@@ -1292,31 +1502,38 @@ private fun FineTuningPainterPanel(
                 onPixelTapped = { idx, toggle -> viewModel.paintPixel(idx, toggle) }
             )
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val fillInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = { viewModel.fillAllPixelsWithBrush() },
+                    interactionSource = fillInteraction,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 48.dp)
+                        .tactilePress(fillInteraction),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = AppColors.Ochre,
+                        contentColor = AppColors.OchreOnFill
                     ),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Alle 24 füllen", style = MaterialTheme.typography.labelLarge)
                 }
+
+                val clearInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = { viewModel.clearAllPixels() },
+                    interactionSource = clearInteraction,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 48.dp)
+                        .tactilePress(clearInteraction),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = AppColors.Surface2,
-                        contentColor = MaterialTheme.colorScheme.onSurface
+                        contentColor = AppColors.TextPrimary
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shape = RoundedCornerShape(8.dp)
+                    border = BorderStroke(1.dp, AppColors.BorderStrong),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Ring leeren", style = MaterialTheme.typography.labelLarge)
                 }
@@ -1332,7 +1549,7 @@ private fun FineTuningFavoritesPanel(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "Speichere bis zu 6 Lieblings-Kombinationen (Modus, Farbe, Helligkeit & Tempo) zum schnellen Abrufen.",
+            text = "Speichere bis zu 6 Lieblings-Kombinationen (Modus, Farbe, Helligkeit & Tempo) zum sofortigen Abrufen.",
             style = MaterialTheme.typography.bodySmall,
             color = AppColors.TextDim
         )
@@ -1351,16 +1568,16 @@ private fun FineTuningFavoritesPanel(
             }
 
             Surface(
-                color = MaterialTheme.colorScheme.surface,
+                color = AppColors.Surface,
                 border = BorderStroke(
                     1.dp,
-                    if (preset != null) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant
+                    if (preset != null) AppColors.BorderStrong else AppColors.Border
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -1370,7 +1587,7 @@ private fun FineTuningFavoritesPanel(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(20.dp)
                                 .clip(CircleShape)
                                 .background(
                                     when {
@@ -1385,7 +1602,7 @@ private fun FineTuningFavoritesPanel(
                             Text(
                                 text = "Favorit ${slotIndex + 1} · $modeLabel",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = AppColors.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1398,33 +1615,40 @@ private fun FineTuningFavoritesPanel(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val loadInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = { viewModel.loadPreset(slotIndex) },
                             enabled = preset != null,
+                            interactionSource = loadInteraction,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 44.dp),
+                                .heightIn(min = 44.dp)
+                                .tactilePress(loadInteraction),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                containerColor = AppColors.Ochre,
+                                contentColor = AppColors.OchreOnFill
                             ),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         ) {
                             Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Laden", style = MaterialTheme.typography.labelLarge)
                         }
+
+                        val saveInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = { viewModel.savePreset(slotIndex) },
+                            interactionSource = saveInteraction,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 44.dp),
+                                .heightIn(min = 44.dp)
+                                .tactilePress(saveInteraction),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = AppColors.Surface2,
-                                contentColor = MaterialTheme.colorScheme.onSurface
+                                contentColor = AppColors.TextPrimary
                             ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            shape = RoundedCornerShape(8.dp)
+                            border = BorderStroke(1.dp, AppColors.BorderStrong),
+                            shape = RoundedCornerShape(10.dp)
                         ) {
                             Text("Speichern", style = MaterialTheme.typography.labelLarge)
                         }
@@ -1443,20 +1667,20 @@ private fun FineTuningTimerResetPanel(
     val timerText = if (state.sleepTimerRemainingSec > 0) {
         val m = state.sleepTimerRemainingSec / 60
         val s = state.sleepTimerRemainingSec % 60
-        "Aktiv · %02d:%02d verbleibend".format(m, s)
+        "Aktiv · %02d:%02d".format(m, s)
     } else {
-        "Ausgeschaltet"
+        "Aus"
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shape = RoundedCornerShape(12.dp),
+            color = AppColors.Surface,
+            border = BorderStroke(1.dp, AppColors.Border),
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -1467,16 +1691,16 @@ private fun FineTuningTimerResetPanel(
                     Text(
                         text = "Abschalt-Timer",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = AppColors.TextPrimary
                     )
                     Text(
                         text = timerText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (state.sleepTimerRemainingSec > 0) MaterialTheme.colorScheme.primary else AppColors.TextDim
+                        color = if (state.sleepTimerRemainingSec > 0) AppColors.Ochre else AppColors.TextDim
                     )
                 }
                 Text(
-                    text = "Schaltet den LED-Ring nach Ablauf der gewählten Zeit automatisch komplett aus.",
+                    text = "Schaltet den LED-Ring nach Ablauf der gewählten Zeit automatisch aus.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AppColors.TextDim
                 )
@@ -1485,23 +1709,26 @@ private fun FineTuningTimerResetPanel(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     options.forEach { (lbl, mins) ->
                         val active = state.sleepTimerMinutes == mins
+                        val tInteraction = remember { MutableInteractionSource() }
                         Surface(
                             onClick = { viewModel.setSleepTimer(mins) },
+                            interactionSource = tInteraction,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp),
-                            color = if (active) MaterialTheme.colorScheme.primaryContainer else AppColors.Surface2,
+                                .heightIn(min = 48.dp)
+                                .tactilePress(tInteraction),
+                            color = if (active) AppColors.OchreSurface else AppColors.Surface2,
                             border = BorderStroke(
                                 1.dp,
-                                if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                if (active) AppColors.Ochre else AppColors.Border
                             ),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
                                 Text(
                                     text = lbl,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (active) AppColors.OchreInk else AppColors.TextMuted,
                                     maxLines = 1
                                 )
                             }
@@ -1512,39 +1739,42 @@ private fun FineTuningTimerResetPanel(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+            color = AppColors.LegalRedSurface,
             border = BorderStroke(1.dp, AppColors.LegalRedBorder),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = "Werkseinstellungen",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = AppColors.TextPrimary
                 )
                 Text(
-                    text = "Setzt alle im Arduino gespeicherten Einstellungen (inkl. Einschalt-Effekt) auf die Standardwerte zurück.",
+                    text = "Setzt alle im Arduino gespeicherten Einstellungen (inkl. Einschalt-Effekt) zurück.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = AppColors.LegalRedText.copy(alpha = 0.85f)
                 )
+                val resetInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = { viewModel.requestFactoryReset() },
+                    interactionSource = resetInteraction,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 48.dp)
+                        .tactilePress(resetInteraction),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        containerColor = AppColors.LegalRedDeep.copy(alpha = 0.35f),
+                        contentColor = AppColors.LegalRedText
                     ),
                     border = BorderStroke(
                         1.dp,
                         if (state.resetConfirmArmed) AppColors.LegalRedBright else AppColors.LegalRedBorder
                     ),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(imageVector = Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1555,6 +1785,416 @@ private fun FineTuningTimerResetPanel(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BootEffectsTab(
+    state: LedUiState,
+    viewModel: LedControllerViewModel
+) {
+    val scrollState = rememberScrollState()
+    var dropdownExpanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Einschalt-Steuerung & Vorschau direkt oben griffbereit!
+        Surface(
+            color = AppColors.Surface,
+            border = BorderStroke(1.dp, AppColors.Border),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Einschalt-Animation",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AppColors.TextPrimary
+                )
+                Text(
+                    text = "Wird beim Einschalten automatisch abgespielt und fest im Arduino gespeichert.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.TextDim
+                )
+
+                val previewInteraction = remember { MutableInteractionSource() }
+                Button(
+                    onClick = { viewModel.testBootEffect() },
+                    interactionSource = previewInteraction,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .tactilePress(previewInteraction),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Ochre,
+                        contentColor = AppColors.OchreOnFill
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Start-Effekt jetzt am Ring testen", style = MaterialTheme.typography.titleSmall)
+                }
+
+                val bootPct = ((state.bootBrightness / 255f) * 100f).roundToInt()
+                LabeledOchreSlider(
+                    label = "Helligkeit beim Einschalten",
+                    valueText = "$bootPct %",
+                    value = state.bootBrightness.toFloat(),
+                    range = 10f..255f,
+                    onValueChange = { viewModel.setBootBrightness(it.roundToInt()) }
+                )
+
+                LabeledOchreSlider(
+                    label = "Tempo beim Einschalten",
+                    valueText = "${state.bootSpeed} %",
+                    value = state.bootSpeed.toFloat(),
+                    range = 1f..100f,
+                    onValueChange = { viewModel.setBootSpeed(it.roundToInt()) }
+                )
+
+                Column {
+                    Text(
+                        text = "Danach wechseln zu:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AppColors.TextMuted,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+
+                    fun targetLabel(target: AfterBootTarget): String {
+                        return if (target == AfterBootTarget.LAST) {
+                            "Letzter Modus (${state.getLastModeDisplayName()})"
+                        } else {
+                            target.baseLabel
+                        }
+                    }
+
+                    ExposedDropdownMenuBox(
+                        expanded = dropdownExpanded,
+                        onExpandedChange = { dropdownExpanded = it }
+                    ) {
+                        OutlinedTextField(
+                            value = targetLabel(state.afterBootTarget),
+                            onValueChange = {},
+                            readOnly = true,
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = AppColors.Surface2,
+                                unfocusedContainerColor = AppColors.Surface2,
+                                focusedBorderColor = AppColors.Ochre,
+                                unfocusedBorderColor = AppColors.BorderStrong,
+                                focusedTextColor = AppColors.TextPrimary,
+                                unfocusedTextColor = AppColors.TextPrimary
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = dropdownExpanded,
+                            onDismissRequest = { dropdownExpanded = false },
+                            modifier = Modifier.background(AppColors.Surface2)
+                        ) {
+                            AfterBootTarget.entries.forEach { target ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = targetLabel(target),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = AppColors.TextPrimary
+                                        )
+                                    },
+                                    onClick = {
+                                        viewModel.setAfterBootTarget(target)
+                                        dropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Liste aller 16 Start-Animationen
+        Column(
+            modifier = Modifier.selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            LedCatalog.bootEffects.forEach { boot ->
+                val selected = state.selectedBootEffect == boot.command
+                val cardBg by animateColorAsState(
+                    targetValue = if (selected) AppColors.Surface3 else AppColors.Surface,
+                    animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+                    label = "BootBg_${boot.command}"
+                )
+                val cardBorder by animateColorAsState(
+                    targetValue = if (selected) AppColors.Ochre else AppColors.Border,
+                    animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+                    label = "BootBorder_${boot.command}"
+                )
+
+                Surface(
+                    color = cardBg,
+                    border = BorderStroke(if (selected) 1.5.dp else 1.dp, cardBorder),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .selectable(
+                            selected = selected,
+                            onClick = { viewModel.selectBootEffect(boot.command) },
+                            role = Role.RadioButton
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = AppColors.Ochre,
+                                unselectedColor = AppColors.TextDim
+                            ),
+                            modifier = Modifier.padding(top = 1.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = boot.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = AppColors.TextPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = boot.durationLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) AppColors.OchreInk else AppColors.TextDim
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = boot.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppColors.TextMuted
+                            )
+                            if (boot.phases.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    boot.phases.forEach { seg ->
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(seg.weight)
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(seg.color.copy(alpha = if (selected) 0.95f else 0.55f))
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun DebugLogModal(
+    state: LedUiState,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.debugLogs.size) {
+        if (state.debugLogs.isNotEmpty()) {
+            listState.animateScrollToItem(state.debugLogs.lastIndex)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AppColors.HeaderBg,
+        shape = RoundedCornerShape(20.dp),
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Bluetooth Debug-Log",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AppColors.TextPrimary
+                )
+                IconButton(onClick = onClear) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Log leeren",
+                        tint = AppColors.TextMuted
+                    )
+                }
+            }
+        },
+        text = {
+            Surface(
+                color = AppColors.LogTerminalBg,
+                border = BorderStroke(1.dp, AppColors.Border),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp)
+            ) {
+                if (state.debugLogs.isEmpty()) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(
+                            text = "Noch keine Einträge",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppColors.TextDim
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(state.debugLogs) { entry ->
+                            val (prefix, color) = when (entry.direction) {
+                                LogDirection.TX -> "TX " to AppColors.OchreInk
+                                LogDirection.RX -> "RX " to AppColors.ConnectedGreen
+                                LogDirection.SYS -> "SYS " to AppColors.TextMuted
+                            }
+                            Text(
+                                text = "[${entry.timestamp}] $prefix${entry.message}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = color
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Schließen", style = MaterialTheme.typography.labelLarge, color = AppColors.Ochre)
+            }
+        }
+    )
+}
+
+@Composable
+private fun SegmentedToggleChip(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(
+        targetValue = if (active) AppColors.OchreSurface else AppColors.Surface2,
+        animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+        label = "ToggleBg"
+    )
+    val borderCol by animateColorAsState(
+        targetValue = if (active) AppColors.Ochre else AppColors.Border,
+        animationSpec = tween(MotionTokens.ColorMs, easing = MotionTokens.EaseOutStrong),
+        label = "ToggleBorder"
+    )
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        modifier = modifier
+            .heightIn(min = 46.dp)
+            .tactilePress(interaction),
+        color = bg,
+        border = BorderStroke(1.dp, borderCol),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 10.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (active) AppColors.Ochre else AppColors.TextMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (active) AppColors.TextPrimary else AppColors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun LabeledOchreSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = label, style = MaterialTheme.typography.labelLarge, color = AppColors.TextMuted)
+            Text(text = valueText, style = MaterialTheme.typography.labelMedium, color = AppColors.OchreInk)
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp),
+            colors = SliderDefaults.colors(
+                thumbColor = AppColors.Ochre,
+                activeTrackColor = AppColors.Ochre,
+                inactiveTrackColor = AppColors.SliderTrackInactive
+            )
+        )
     }
 }
 
@@ -1573,8 +2213,8 @@ private fun DescribedSlider(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-            Text(text = valueText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(text = label, style = MaterialTheme.typography.labelLarge, color = AppColors.TextPrimary)
+            Text(text = valueText, style = MaterialTheme.typography.labelMedium, color = AppColors.OchreInk)
         }
         Text(text = helper, style = MaterialTheme.typography.labelSmall, color = AppColors.TextDim)
         Slider(
@@ -1585,441 +2225,11 @@ private fun DescribedSlider(
                 .fillMaxWidth()
                 .heightIn(min = 44.dp),
             colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
+                thumbColor = AppColors.Ochre,
+                activeTrackColor = AppColors.Ochre,
                 inactiveTrackColor = AppColors.SliderTrackInactive
             )
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun BootEffectsTab(
-    state: LedUiState,
-    viewModel: LedControllerViewModel
-) {
-    val scrollState = rememberScrollState()
-    var dropdownExpanded by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = "Wähle aus 16 Einschalt-Animationen (inkl. 9 mehrstufiger Multi-Effekt-Sequenzen). Auswahl, Helligkeit, Tempo und Zielmodus werden lokal gespeichert und im Arduino-EEPROM abgelegt.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(12.dp)
-            )
-        }
-
-        Column(
-            modifier = Modifier.selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            LedCatalog.bootEffects.forEach { boot ->
-                val selected = state.selectedBootEffect == boot.command
-                Surface(
-                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        1.dp,
-                        if (selected) AppColors.LegalRedBright else MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .selectable(
-                            selected = selected,
-                            onClick = { viewModel.selectBootEffect(boot.command) },
-                            role = Role.RadioButton
-                        )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        RadioButton(
-                            selected = selected,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = AppColors.LegalRedBright,
-                                unselectedColor = AppColors.TextDim
-                            ),
-                            modifier = Modifier.padding(top = 1.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = boot.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(text = boot.durationLabel, style = MaterialTheme.typography.labelSmall, color = AppColors.TextDim)
-                                    Surface(
-                                        color = if (selected) MaterialTheme.colorScheme.primary else AppColors.OchreCodeBg,
-                                        shape = RoundedCornerShape(4.dp)
-                                    ) {
-                                        Text(
-                                            text = boot.command,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = boot.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (boot.phases.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    boot.phases.forEach { seg ->
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(seg.weight)
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(seg.color.copy(alpha = if (selected) 0.92f else 0.55f))
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        HairlineSection(title = "Einschalt-Optionen", badge = "BOOTB · BOOTS · EEPROM") {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                val bootPct = ((state.bootBrightness / 255f) * 100f).roundToInt()
-                Column {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Helligkeit des Einschalt-Effekts", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                        Text("$bootPct % · ${state.bootBrightness}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                    Slider(
-                        value = state.bootBrightness.toFloat(),
-                        onValueChange = { viewModel.setBootBrightness(it.roundToInt()) },
-                        valueRange = 10f..255f,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.secondary,
-                            activeTrackColor = MaterialTheme.colorScheme.secondary,
-                            inactiveTrackColor = AppColors.SliderTrackInactive
-                        )
-                    )
-                }
-
-                LabeledOchreSlider(
-                    label = "Tempo des Einschalt-Effekts",
-                    valueText = "${state.bootSpeed} % · BOOTS${state.bootSpeed}",
-                    value = state.bootSpeed.toFloat(),
-                    range = 1f..100f,
-                    onValueChange = { viewModel.setBootSpeed(it.roundToInt()) }
-                )
-
-                Button(
-                    onClick = { viewModel.testBootEffect() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(vertical = 13.dp)
-                ) {
-                    Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Start-Effekt jetzt testen (Vorschau)", style = MaterialTheme.typography.titleSmall)
-                }
-
-                Column {
-                    Text(
-                        text = "Nach dem Einschalt-Effekt wechseln zu:",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-
-                    fun targetLabel(target: AfterBootTarget): String {
-                        return if (target == AfterBootTarget.LAST) {
-                            "Letzter Modus (aktuell: ${state.getLastModeDisplayName()})"
-                        } else {
-                            target.baseLabel
-                        }
-                    }
-
-                    ExposedDropdownMenuBox(
-                        expanded = dropdownExpanded,
-                        onExpandedChange = { dropdownExpanded = it }
-                    ) {
-                        OutlinedTextField(
-                            value = targetLabel(state.afterBootTarget),
-                            onValueChange = {},
-                            readOnly = true,
-                            textStyle = MaterialTheme.typography.bodyLarge,
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .menuAnchor()
-                                .fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = dropdownExpanded,
-                            onDismissRequest = { dropdownExpanded = false },
-                            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            AfterBootTarget.entries.forEach { target ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = targetLabel(target),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    },
-                                    onClick = {
-                                        viewModel.setAfterBootTarget(target)
-                                        dropdownExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DebugLogDrawer(
-    state: LedUiState,
-    onToggle: () -> Unit,
-    onClear: () -> Unit
-) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(state.debugLogs.size) {
-        if (state.debugLogs.isNotEmpty() && state.isDebugOpen) {
-            listState.animateScrollToItem(state.debugLogs.lastIndex)
-        }
-    }
-
-    Surface(
-        color = AppColors.DrawerBg,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-        ) {
-            Surface(
-                onClick = onToggle,
-                color = AppColors.DrawerBg,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Debug-Log (Bluetooth) · ${state.debugLogs.size}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (state.isDebugOpen) {
-                            IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Log leeren",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = if (state.isDebugOpen) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
-                            contentDescription = if (state.isDebugOpen) "Log schließen" else "Log öffnen",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            AnimatedVisibility(
-                visible = state.isDebugOpen,
-                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-                exit = fadeOut(tween(140)) + shrinkVertically(tween(140))
-            ) {
-                Column {
-                    Surface(
-                        color = AppColors.LogTerminalBg,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(136.dp)
-                            .padding(horizontal = 14.dp, vertical = 4.dp)
-                    ) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            items(state.debugLogs) { entry ->
-                                val (prefix, color) = when (entry.direction) {
-                                    LogDirection.TX -> "TX " to MaterialTheme.colorScheme.onPrimaryContainer
-                                    LogDirection.RX -> "RX " to AppColors.ConnectedGreen
-                                    LogDirection.SYS -> "SYS " to AppColors.TextDim
-                                }
-                                Text(
-                                    text = "[${entry.timestamp}] $prefix${entry.message}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = color
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SegmentedToggleChip(
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
-        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.dp,
-            if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        ),
-        shape = RoundedCornerShape(8.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun LabeledOchreSlider(
-    label: String,
-    valueText: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit
-) {
-    Column {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(text = label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-            Text(text = valueText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-        }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = range,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = AppColors.SliderTrackInactive
-            )
-        )
-    }
-}
-
-@Composable
-private fun HairlineSection(
-    title: String,
-    badge: String,
-    content: @Composable () -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(text = badge, style = MaterialTheme.typography.labelSmall, color = AppColors.TextDim)
-        }
-        content()
     }
 }
 
@@ -2047,7 +2257,7 @@ private fun RgbSliderRow(
             valueRange = 0f..255f,
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 48.dp),
+                .heightIn(min = 40.dp),
             colors = SliderDefaults.colors(
                 thumbColor = sliderAccent,
                 activeTrackColor = sliderAccent,
@@ -2056,9 +2266,10 @@ private fun RgbSliderRow(
         )
         Text(
             text = value.toString(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(30.dp)
+            style = MaterialTheme.typography.labelMedium,
+            color = AppColors.TextMuted,
+            modifier = Modifier.width(30.dp),
+            textAlign = TextAlign.End
         )
     }
 }

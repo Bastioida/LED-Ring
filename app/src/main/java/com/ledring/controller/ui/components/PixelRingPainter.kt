@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
@@ -23,7 +25,7 @@ import kotlin.math.sin
 fun PixelRingPainter(
     pixels: List<RgbColor>,
     rotOffset: Int,
-    size: Dp = 232.dp,
+    size: Dp = 236.dp,
     onPixelTapped: (index: Int, toggle: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -70,10 +72,10 @@ fun PixelRingPainter(
         val outerR = min(cx, cy) * 0.94f
         val innerR = min(cx, cy) * 0.62f
         val ringR = min(cx, cy) * 0.78f
-        val ledR = min(cx, cy) * 0.08f
+        val ledR = min(cx, cy) * 0.082f
 
         drawCircle(
-            color = AppColors.HeaderBg,
+            color = Color(0xFF0E1119),
             radius = outerR,
             center = Offset(cx, cy)
         )
@@ -81,7 +83,7 @@ fun PixelRingPainter(
             color = AppColors.BorderStrong,
             radius = outerR,
             center = Offset(cx, cy),
-            style = Stroke(width = 1.5.dp.toPx())
+            style = Stroke(width = 1.4.dp.toPx())
         )
         drawCircle(
             color = AppColors.Background,
@@ -92,7 +94,7 @@ fun PixelRingPainter(
             color = AppColors.Border,
             radius = innerR,
             center = Offset(cx, cy),
-            style = Stroke(width = 1.2.dp.toPx())
+            style = Stroke(width = 1.1.dp.toPx())
         )
 
         for (i in 0 until 24) {
@@ -102,6 +104,19 @@ fun PixelRingPainter(
             val ly = cy + (sin(angle) * ringR).toFloat()
             val px = pixels.getOrElse(i) { RgbColor(0, 0, 0) }
             val lit = px.r > 0 || px.g > 0 || px.b > 0
+
+            if (lit) {
+                val c = px.composeColor
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(c.copy(alpha = 0.5f), Color.Transparent),
+                        center = Offset(lx, ly),
+                        radius = ledR * 2.2f
+                    ),
+                    radius = ledR * 2.2f,
+                    center = Offset(lx, ly)
+                )
+            }
 
             drawCircle(
                 color = if (lit) px.composeColor else AppColors.Surface2,
