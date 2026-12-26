@@ -35,15 +35,19 @@ data class LedUiState(
     val lastDeviceAddress: String = "",
     val showDeviceDialog: Boolean = false,
     val selectedTab: Int = 0, // 0 = Steuerung, 1 = Feintuning, 2 = Start-Effekte
+    val fineTuningSubTab: Int = 0, // 0 = Effekt, 1 = LED-Maler, 2 = Favoriten, 3 = Timer
     val selectedCategory: EffectCategory = EffectCategory.ALL,
     val activeMode: String = "LEGAL", // LEGAL | OFF | M0..M31 | COLOR | CUSTOM_PIX
     val lastNonBootMode: String = "LEGAL",
     val redBrightness: Int = 255,
     val generalBrightness: Int = 180,
     val effectSpeed: Int = 50,
+    val solidColorLiveEnabled: Boolean = true,
     val editingSecondaryColor: Boolean = false,
     val primaryColor: RgbColor = RgbColor(0, 255, 220),
     val secondaryColor: RgbColor = RgbColor(255, 60, 0),
+    val painterBrushColor: RgbColor = RgbColor(0, 255, 220),
+    val painterEraserMode: Boolean = false,
     val direction: Int = 0, // 0 = CW, 1 = CCW
     val mirror: Int = 0, // 0 = 360, 1 = 2x180
     val spotWidth: Int = 1, // 1..6
@@ -65,16 +69,8 @@ data class LedUiState(
 ) {
     val activeEditColor: RgbColor get() = if (editingSecondaryColor) secondaryColor else primaryColor
 
-    fun getLastModeDisplayName(): String {
-        return when (lastNonBootMode) {
-            "LEGAL" -> "Legaler Modus"
-            "OFF" -> "Alles Aus"
-            "CUSTOM_PIX" -> "Einzel-LED-Maler"
-            "COLOR" -> "Farbe RGB(${primaryColor.r},${primaryColor.g},${primaryColor.b})"
-            else -> LedCatalog.showEffects.firstOrNull { it.command == lastNonBootMode }?.name
-                ?: lastNonBootMode
-        }
-    }
+    fun getLastModeDisplayName(): String = LedCatalog.modeDisplayName(lastNonBootMode, primaryColor)
+    fun getActiveModeDisplayName(): String = LedCatalog.modeDisplayName(activeMode, primaryColor)
 }
 
 class LedControllerViewModel(application: Application) : AndroidViewModel(application) {
@@ -110,6 +106,7 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
     private val pendingThrottleJobs = mutableMapOf<String, Job>()
     private var sleepTimerJob: Job? = null
     private var resetArmJob: Job? = null
+    private var sequenceJob: Job? = null
 
     init {
         appendLog(LogDirection.SYS, "App gestartet (100 % Offline · 32 Modi · 16 Start-Effekte)")
@@ -147,6 +144,7 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun selectTab(index: Int) { _uiState.update { it.copy(selectedTab = index) } }
+    fun selectFineTuningSubTab(index: Int) { _uiState.update { it.copy(fineTuningSubTab = index.coerceIn(0, 3)) } }
     fun selectCategory(cat: EffectCategory) { _uiState.update { it.copy(selectedCategory = cat) } }
 
     fun openDeviceDialog() {
@@ -215,8 +213,66 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
         sendImmediate(command)
     }
 
+    fun setSolidColorLiveEnabled(enabled: Boolean) {
+        _uiState.update {
+            it.copy(
+                solidColorLiveEnabled = enabled,
+                editingSecondaryColor = if (enabled) false else it.editingSecondaryColor
+            )
+        }
+        if (enabled) {
+            activateSolidColor(_uiState.value.primaryColor)
+        }
+    }
+
+    fun activateSolidColor(color: RgbColor = _uiState.value.primaryColor) {
+        val col = RgbColor(color.r.coerceIn(0, 255), color.g.coerceIn(0, 255), color.b.coerceIn(0, 255))
+        val prevMode = _uiState.value.activeMode
+        val prevBrightness = _uiState.value.generalBrightness
+        val effectiveBrightness = if (prevBrightness < 25) 180 else prevBrightness
+        val needBrightnessBump = effectiveBrightness != prevBrightness
+
+        if (needBrightnessBump) {
+            prefs.generalBrightness = effectiveBrightness
+        }
+
+        pendingThrottleJobs["COLOR"]?.cancel()
+        sequenceJob?.cancel()
+
+        _uiState.update {
+            it.copy(
+                primaryColor = col,
+                activeMode = "COLOR",
+                lastNonBootMode = "COLOR",
+                editingSecondaryColor = false,
+                generalBrightness = effectiveBrightness
+            )
+        }
+
+        // Arduino-kompatibler Sofortwechsel:
+        // Wenn vorher ein Show-Effekt (M0..M31) oder Pixel-Maler aktiv war, schaltet OFF -> C<R>,<G>,<B>
+        // den bereits geflashten Arduino garantiert sofort in den reinen Dauerfarbe-Modus (MODE_COLOR)!
+        val needsOffPrefix = prevMode != "COLOR" && prevMode != "OFF" && prevMode != "LEGAL"
+        val cmds = buildList {
+            if (needsOffPrefix) add("OFF")
+            add("C${col.r},${col.g},${col.b}")
+            if (needBrightnessBump) add("B$effectiveBrightness")
+        }
+
+        if (cmds.size == 1) {
+            sendImmediate(cmds.first())
+        } else {
+            sendSequence(cmds, delayMs = 60L)
+        }
+    }
+
     fun setEditingSecondaryColor(secondary: Boolean) {
-        _uiState.update { it.copy(editingSecondaryColor = secondary) }
+        _uiState.update {
+            it.copy(
+                editingSecondaryColor = secondary,
+                solidColorLiveEnabled = if (secondary) false else it.solidColorLiveEnabled
+            )
+        }
     }
 
     fun swapPrimarySecondaryColors() {
@@ -224,22 +280,35 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
         val newPrimary = st.secondaryColor
         val newSecondary = st.primaryColor
         _uiState.update { it.copy(primaryColor = newPrimary, secondaryColor = newSecondary) }
-        sendImmediate("C${newPrimary.r},${newPrimary.g},${newPrimary.b}")
-        sendImmediate("C2${newSecondary.r},${newSecondary.g},${newSecondary.b}")
+        sendSequence(
+            listOf(
+                "C${newPrimary.r},${newPrimary.g},${newPrimary.b}",
+                "C2${newSecondary.r},${newSecondary.g},${newSecondary.b}"
+            ),
+            delayMs = 50L
+        )
     }
 
     fun setTargetColor(r: Int, g: Int, b: Int, immediate: Boolean = false) {
         val col = RgbColor(r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
-        if (_uiState.value.editingSecondaryColor) {
+        val st = _uiState.value
+        if (st.editingSecondaryColor) {
             _uiState.update { it.copy(secondaryColor = col) }
             val cmd = "C2${col.r},${col.g},${col.b}"
             if (immediate) sendImmediate(cmd) else sendThrottled("COLOR2", cmd)
-        } else {
-            _uiState.update { st ->
-                val nextMode = if (st.activeMode == "LEGAL" || st.activeMode == "OFF") "COLOR" else st.activeMode
-                val nextLast = if (nextMode == "COLOR") "COLOR" else st.lastNonBootMode
-                st.copy(primaryColor = col, activeMode = nextMode, lastNonBootMode = nextLast)
+            return
+        }
+
+        if (st.solidColorLiveEnabled) {
+            if (st.activeMode != "COLOR") {
+                activateSolidColor(col)
+            } else {
+                _uiState.update { it.copy(primaryColor = col, lastNonBootMode = "COLOR") }
+                val cmd = "C${col.r},${col.g},${col.b}"
+                if (immediate) sendImmediate(cmd) else sendThrottled("COLOR", cmd)
             }
+        } else {
+            _uiState.update { it.copy(primaryColor = col) }
             val cmd = "C${col.r},${col.g},${col.b}"
             if (immediate) sendImmediate(cmd) else sendThrottled("COLOR", cmd)
         }
@@ -309,13 +378,43 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
         sendThrottled("ROT", "ROT$clamped")
     }
 
+    fun resetLookDefaults() {
+        prefs.direction = 0
+        prefs.mirror = 0
+        prefs.spotWidth = 1
+        prefs.trail = 45
+        prefs.bgGlow = 30
+        prefs.autoTime = 4
+        prefs.rotOffset = 0
+        _uiState.update {
+            it.copy(
+                direction = 0,
+                mirror = 0,
+                spotWidth = 1,
+                trail = 45,
+                bgGlow = 30,
+                autoTime = 4,
+                rotOffset = 0
+            )
+        }
+        sendSequence(listOf("DIR0", "MIR0", "W1", "F45", "BG30", "AT4", "ROT0"), delayMs = 45L)
+    }
+
     // 24-LED Pixel Painter
+    fun setPainterBrushColor(color: RgbColor) {
+        _uiState.update { it.copy(painterBrushColor = color, painterEraserMode = false) }
+    }
+
+    fun setPainterEraserMode(enabled: Boolean) {
+        _uiState.update { it.copy(painterEraserMode = enabled) }
+    }
+
     fun paintPixel(index: Int, toggle: Boolean) {
         if (index !in 0..23) return
         val st = _uiState.value
         val cur = st.customPixels[index]
-        val paintCol = st.primaryColor
-        val nextCol = if (toggle && cur == paintCol) RgbColor(0, 0, 0) else paintCol
+        val paintCol = if (st.painterEraserMode) RgbColor(0, 0, 0) else st.painterBrushColor
+        val nextCol = if (!st.painterEraserMode && toggle && cur == paintCol) RgbColor(0, 0, 0) else paintCol
         if (!toggle && cur == nextCol) return
         val updated = st.customPixels.toMutableList()
         updated[index] = nextCol
@@ -325,12 +424,12 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
         sendImmediate("PIX$index,${nextCol.r},${nextCol.g},${nextCol.b}")
     }
 
-    fun fillAllPixelsWithPrimary() {
-        val col = _uiState.value.primaryColor
+    fun fillAllPixelsWithBrush() {
+        val col = _uiState.value.painterBrushColor
         _uiState.update {
-            it.copy(customPixels = List(24) { col }, activeMode = "CUSTOM_PIX", lastNonBootMode = "CUSTOM_PIX")
+            it.copy(customPixels = List(24) { col })
         }
-        sendImmediate("C${col.r},${col.g},${col.b}")
+        activateSolidColor(col)
     }
 
     fun clearAllPixels() {
@@ -391,20 +490,33 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
                 bgGlow = preset.bgGlow
             )
         }
-        sendImmediate("C${preset.primaryColor.r},${preset.primaryColor.g},${preset.primaryColor.b}")
-        sendImmediate("C2${preset.secondaryColor.r},${preset.secondaryColor.g},${preset.secondaryColor.b}")
-        sendImmediate("B${preset.generalBrightness}")
-        sendImmediate("S${preset.speed}")
-        sendImmediate("DIR${preset.direction}")
-        sendImmediate("MIR${preset.mirror}")
-        sendImmediate("W${preset.spotWidth}")
-        sendImmediate("F${preset.trail}")
-        sendImmediate("BG${preset.bgGlow}")
-        when {
-            preset.mode == "LEGAL" -> { sendImmediate("RB${preset.redBrightness}"); sendImmediate("LEGAL") }
-            preset.mode == "OFF" -> sendImmediate("OFF")
-            preset.mode.startsWith("M") -> sendImmediate(preset.mode)
+        val cmds = buildList {
+            add("C2${preset.secondaryColor.r},${preset.secondaryColor.g},${preset.secondaryColor.b}")
+            add("B${preset.generalBrightness}")
+            add("S${preset.speed}")
+            add("DIR${preset.direction}")
+            add("MIR${preset.mirror}")
+            add("W${preset.spotWidth}")
+            add("F${preset.trail}")
+            add("BG${preset.bgGlow}")
+            when {
+                preset.mode == "LEGAL" -> {
+                    add("RB${preset.redBrightness}")
+                    add("LEGAL")
+                }
+                preset.mode == "OFF" -> add("OFF")
+                preset.mode == "COLOR" -> {
+                    add("OFF")
+                    add("C${preset.primaryColor.r},${preset.primaryColor.g},${preset.primaryColor.b}")
+                }
+                preset.mode.startsWith("M") -> {
+                    add("C${preset.primaryColor.r},${preset.primaryColor.g},${preset.primaryColor.b}")
+                    add(preset.mode)
+                }
+                else -> add("C${preset.primaryColor.r},${preset.primaryColor.g},${preset.primaryColor.b}")
+            }
         }
+        sendSequence(cmds, delayMs = 50L)
     }
 
     // Sleep Timer
@@ -536,6 +648,16 @@ class LedControllerViewModel(application: Application) : AndroidViewModel(applic
                 delay(wait)
                 lastSentMap[channel] = SystemClock.elapsedRealtime()
                 sendImmediate(command)
+            }
+        }
+    }
+
+    private fun sendSequence(commands: List<String>, delayMs: Long = 50L) {
+        sequenceJob?.cancel()
+        sequenceJob = viewModelScope.launch {
+            commands.forEachIndexed { idx, cmd ->
+                if (idx > 0) delay(delayMs)
+                sendImmediate(cmd)
             }
         }
     }

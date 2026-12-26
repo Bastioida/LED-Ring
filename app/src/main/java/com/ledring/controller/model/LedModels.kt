@@ -131,13 +131,31 @@ object LedCatalog {
     )
 
     val quickColors: List<QuickColor> = listOf(
-        QuickColor("Grün", 0, 255, 0),
         QuickColor("Blau", 0, 0, 255),
-        QuickColor("Warmweiß", 255, 180, 100),
-        QuickColor("Kaltweiß", 255, 255, 255),
         QuickColor("Türkis", 0, 255, 220),
-        QuickColor("Violett", 180, 0, 255)
+        QuickColor("Grün", 0, 255, 0),
+        QuickColor("Violett", 180, 0, 255),
+        QuickColor("Pink", 255, 0, 140),
+        QuickColor("Orange", 255, 90, 0),
+        QuickColor("Gelb", 255, 210, 0),
+        QuickColor("Warmweiß", 255, 180, 100),
+        QuickColor("Kaltweiß", 255, 255, 255)
     )
+
+    fun colorDisplayName(color: RgbColor): String {
+        return quickColors.firstOrNull { it.r == color.r && it.g == color.g && it.b == color.b }?.name
+            ?: "RGB(${color.r}, ${color.g}, ${color.b})"
+    }
+
+    fun modeDisplayName(mode: String, color: RgbColor? = null): String {
+        return when (mode) {
+            "LEGAL" -> "Legaler Modus (Dauer-Rot)"
+            "OFF" -> "Alles Aus"
+            "CUSTOM_PIX" -> "Einzel-LED-Maler"
+            "COLOR" -> if (color != null) "Dauerfarbe · ${colorDisplayName(color)}" else "Eigene Dauerfarbe"
+            else -> showEffects.firstOrNull { it.command == mode }?.name ?: mode
+        }
+    }
 
     val bootEffects: List<BootEffect> = listOf(
         BootEffect("BOOT0", "Kein Start-Effekt", "Direkt in den Zielmodus wechseln.", "0 s"),
